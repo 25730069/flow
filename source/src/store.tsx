@@ -80,6 +80,8 @@ export type OneOnOne = {
   cycle: string; prev: string; next: string; cond: { p: string; o: string; w: string }; note: string; summary: null | { keywords: string[]; topics: { t: string; p: string }[] }
   memo: string; actions: { id: string; text: string; done: boolean }[]; checkin: number | null; checkMsg: string; checkSent: boolean; fb: number | null; fbMsg: string; fbSent: boolean
 }
+export type LeaveType = '연차' | '반차' | '재택' | '외근' | '교육'
+export type Leave = { id: string; name: string; type: LeaveType; from: string; to: string; status: '신청' | '승인' | '반려'; note: string }
 export type Meeting = { id: string; title: string; date: string; time: string; dur: number; repeat: '없음' | '매일' | '매주' | '매월'; days: string[]; attendees: string[]; notes: string; recording: boolean; summary: null | { text: string; actions: { id: string; text: string; owner: string; due: string; state: '제안' | 'todo' | 'goal' }[] }; next?: { date: string; time: string; note: string; confirmed: boolean }; unscheduled?: boolean }
 export type Todo = { id: string; group: '긴급' | '높음' | '보통'; title: string; source: string; time: string; kind: string; detail: string; quote: string; status: '제안' | '저장됨' | '완료'; target?: string }
 export type OrgNode = { id: string; name: string; leader: string; headcount: number; rate: number; children: OrgNode[] }
@@ -92,6 +94,7 @@ export type State = {
   v: number; role: Role
   jobs: Job[]; cands: Cand[]; interviews: Interview[]; offers: Offer[]; templates: EvalTemplate[]; mailTpls: MailTpl[]; mailRules: MailRule[]; site: SiteCfg; inbox: Incoming[]; sources: Source[]
   joiners: Joiner[]; tasks: FirstTask[]; obTpls: ObTpl[]; docSettings: { name: string; required: boolean }[]
+  leaves: Leave[]
   members: Member[]; goals: Goal[]; oneOnOnes: Record<string, OneOnOne>; meetings: Meeting[]; todos: Todo[]
   org: OrgNode; orgChanges: OrgChange[]; perms: boolean[][]
   rec: { consent: Rec[]; view: Rec[]; del: Rec[]; ai: Rec[] }
@@ -352,6 +355,15 @@ const SEED_ONE: Record<string, OneOnOne> = {
   윤가은: mkOne('격주', '2026-10-29', '2026-11-19'),
 }
 
+const SEED_LEAVES: Leave[] = [
+  { id: 'lv1', name: '이준호', type: '연차', from: '2026-11-16', to: '2026-11-17', status: '승인', note: '가족 행사' },
+  { id: 'lv2', name: '정하늘', type: '재택', from: '2026-11-13', to: '2026-11-13', status: '승인', note: '' },
+  { id: 'lv3', name: '한민재', type: '반차', from: '2026-11-18', to: '2026-11-18', status: '신청', note: '오전 병원 방문' },
+  { id: 'lv4', name: '박다은', type: '교육', from: '2026-11-19', to: '2026-11-19', status: '승인', note: '채용 인터뷰 교육' },
+  { id: 'lv5', name: '서지원', type: '연차', from: '2026-11-20', to: '2026-11-20', status: '신청', note: '' },
+  { id: 'lv6', name: '김하린', type: '외근', from: '2026-11-17', to: '2026-11-17', status: '승인', note: '파트너사 미팅' },
+  { id: 'lv7', name: '박지민', type: '재택', from: '2026-11-12', to: '2026-11-12', status: '승인', note: '' },
+]
 const SEED_MEETINGS: Meeting[] = [
   { id: 'mt1', title: '그로스팀 주간 회의', date: '2026-11-12', time: '10:00', dur: 60, repeat: '매주', days: ['목'], attendees: ['정하늘', '박지민', '서현우'], notes: '', recording: false, summary: null },
   { id: 'mt2', title: '최유진 원온원', date: '2026-11-12', time: '16:30', dur: 30, repeat: '매주', days: ['목'], attendees: ['최유진', '정하늘'], notes: '', recording: false, summary: null },
@@ -381,9 +393,9 @@ const SEED_ORG_CHANGES: OrgChange[] = [
   { id: 'oc3', type: '구성원 이동', parent: 'Growth Group', name: '', member: '박지민', date: '2026-09-01', status: '적용', text: 'Product Group → Growth Group' },
 ]
 
-const PERMS = ['채용 근거 보기', 'AI 제안 확정', '원온원 메모 보기', '업무 배정', '구성원 평가 보기', '조직 설정 변경', '채용 요청 승인', '공고 마감·재오픈']
+const PERMS = ['채용 근거 보기', 'AI 제안 확정', '원온원 메모 보기', '업무 배정', '구성원 평가 보기', '조직 설정 변경', '채용 요청 승인', '공고 마감·재오픈', '휴가 승인']
 export const PERM_NAMES = PERMS
-const SEED_PERMS = [[true, true, true, false], [true, true, true, false], [true, false, true, false], [true, false, true, false], [true, false, true, true], [true, false, false, false], [true, false, true, false], [true, true, false, false]]
+const SEED_PERMS = [[true, true, true, false], [true, true, true, false], [true, false, true, false], [true, false, true, false], [true, false, true, true], [true, false, false, false], [true, false, true, false], [true, true, false, false], [true, false, true, false]]
 
 const SEED_REC = () => ({
   consent: [{ id: 'rc1', who: '박지민', what: '입사자 개인정보 수집', at: '2026-10-20 14:32', state: '동의 완료' }, { id: 'rc2', who: '김서윤', what: '지원자 채용 자료 보관', at: '2026-11-02 09:18', state: '동의 완료' }, { id: 'rc3', who: '최유진', what: '역량 프로필 활용', at: '2026-06-12 16:40', state: '동의 완료' }],
@@ -393,11 +405,11 @@ const SEED_REC = () => ({
 })
 
 export const SEED_STATE = (): State => ({
-  v: 5, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
+  v: 6, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
   inbox: SEED_INBOX.map((x) => ({ ...x })), sources: SEED_SOURCES.map((x) => ({ ...x })),
   site: { published: true, url: 'our-team.careers', intro: '우리는 복잡한 업무를 더 단순하고 즐겁게 만드는 팀입니다.', copyIdx: 0, copies: ['좋은 동료와 함께, 일의 다음 장을 만듭니다.', '당신의 가능성이 팀의 성장이 되는 곳.', '더 나은 일의 방식을 함께 설계해요.'] },
   joiners: SEED_JOINERS(), tasks: SEED_TASKS(), obTpls: OB_TPLS, docSettings: DOCS.map((name, i) => ({ name, required: i < 3 })),
-  members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
+  leaves: SEED_LEAVES.map((l) => ({ ...l })), members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
   rec: SEED_REC(), feed: [
     { id: 'f1', text: '신유나님이 오퍼를 수락했어요. 구성원 초대를 진행해 주세요.', at: '2026-11-12 09:14', to: '지원자' },
     { id: 'f2', text: '이준호님이 김서윤님의 면접 평가를 제출했어요.', at: '2026-11-12 10:24', to: '지원자' },
@@ -447,10 +459,10 @@ type Ctx = {
 }
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
-const KEY = 'flow-demo-v5'
+const KEY = 'flow-demo-v6'
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 5) return p } } catch { /* ignore */ } return SEED_STATE() })
+  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 6) return p } } catch { /* ignore */ } return SEED_STATE() })
   const [route, setRoute] = useState<Route>(parseHash)
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
   const sRef = useRef(s); sRef.current = s
@@ -578,4 +590,33 @@ export const aiCopies = (intro: string) => {
 export const download = (name: string, text: string) => {
   const b = new Blob([String.fromCharCode(0xfeff) + text], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 500)
+}
+
+/* ---------- 근무·일정 ---------- */
+const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
+const hhmm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
+export type Block = { kind: '면접' | '미팅' | '휴가'; title: string; from: number; to: number }
+export const leaveOn = (s: State, name: string, date: string) => s.leaves.find((l) => l.name === name && l.status !== '반려' && l.from <= date && date <= l.to)
+export const blocksOf = (s: State, name: string, date: string, ignoreIv?: string): Block[] => {
+  const out: Block[] = []
+  const lv = leaveOn(s, name, date)
+  if (lv && (lv.type === '연차' || lv.type === '교육')) out.push({ kind: '휴가', title: lv.type, from: 0, to: 24 * 60 })
+  else if (lv && lv.type === '반차') out.push({ kind: '휴가', title: '반차', from: 9 * 60, to: 14 * 60 })
+  s.interviews.filter((i) => i.id !== ignoreIv && !i.done && i.date === date && i.interviewers.includes(name)).forEach((i) => out.push({ kind: '면접', title: `${candOf(s, i.candId)?.name ?? ''} ${i.round ?? i.stage}`, from: mins(i.time), to: mins(i.time) + i.dur }))
+  s.meetings.filter((m) => m.date === date && m.attendees.includes(name)).forEach((m) => out.push({ kind: '미팅', title: m.title, from: mins(m.time), to: mins(m.time) + m.dur }))
+  return out
+}
+/* 모든 면접관이 비어 있는 시간 후보 (평일 10~18시, 30분 단위) */
+export const suggestSlots = (s: State, who: string[], dur: number, ignoreIv?: string, max = 4): { date: string; time: string }[] => {
+  const out: { date: string; time: string }[] = []
+  for (let d = 1; d <= 14 && out.length < max; d++) {
+    const date = addDays(TODAY, d)
+    const w = dow(date); if (w === '토' || w === '일') continue
+    const busy = who.flatMap((n) => blocksOf(s, n, date, ignoreIv))
+    for (let t = 10 * 60; t + dur <= 18 * 60 && out.length < max; t += 30) {
+      if (t < 13 * 60 && t + dur > 12 * 60 + 0 && t >= 12 * 60) continue
+      if (!busy.some((b) => b.from < t + dur && b.to > t)) { out.push({ date, time: hhmm(t) }); t += 90 }
+    }
+  }
+  return out
 }

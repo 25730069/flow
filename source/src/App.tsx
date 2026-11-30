@@ -10,6 +10,7 @@ import { CandidateDetail, CandidatesList, EvaluatorModal, InterviewModal, Interv
 import { JobsPage, MailPage, TemplatesPage } from './Recruit'
 import IntegrationPage from './Integration'
 import ComparePage from './Compare'
+import SchedulePage from './Schedule'
 import { analyze } from './fit'
 import AnalyticsPage from './Analytics'
 import OnboardPage from './Onboard'
@@ -21,7 +22,7 @@ const navigation: { label: string; icon: LucideIcon; children?: string[] }[] = [
   { label: '채용', icon: BriefcaseBusiness, children: ['공고', '지원자', '지원자 비교', '면접 일정', '채용 연동'] },
   { label: '채용 분석', icon: Gauge },
   { label: '온보딩', icon: UserCheck, children: ['입사자', '입사 전 준비', '업무 배정', '입사자 모바일'] },
-  { label: '업무 관리', icon: ClipboardCheck, children: ['목표', '구성원 업무 배정', '원온원', '미팅', '오늘의 할 일'] },
+  { label: '업무 관리', icon: ClipboardCheck, children: ['목표', '구성원 업무 배정', '근무·일정', '원온원', '미팅', '오늘의 할 일'] },
   { label: '구성원', icon: Users, children: ['프로필', '조직도'] },
   { label: '인사이트', icon: Lightbulb },
   { label: '설정', icon: Settings, children: ['권한·데이터', '평가 템플릿', '메일'] },
@@ -296,6 +297,7 @@ export default function App() {
   else if (page === '채용 연동') content = <IntegrationPage />
   else if (page === '채용 분석') content = <AnalyticsPage />
   else if (parent === '온보딩') content = <OnboardPage page={page === '온보딩' ? '입사자' : page} />
+  else if (page === '근무·일정') content = <SchedulePage />
   else if (parent === '업무 관리') content = <WorkPage page={page === '업무 관리' ? '목표' : page} />
   else if (page === '구성원' || page === '프로필' || page === '조직도' || page === '인사이트' || page === '설정' || page === '권한·데이터') content = <PeoplePage page={page === '구성원' ? '프로필' : page === '권한·데이터' ? '설정' : page} />
   else content = <main className="main-content"><Empty title="페이지를 찾을 수 없어요" action={<Button variant="primary" onClick={() => go('홈')}>홈으로</Button>} /></main>

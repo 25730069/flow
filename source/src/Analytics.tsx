@@ -42,7 +42,7 @@ function MiniChart({ path, positive }: { path: string; positive: boolean }) {
 }
 
 export default function AnalyticsPage() {
-  const { s, toast } = useApp()
+  const { s, toast, go } = useApp()
   const [periodType, setPeriodType] = useState('분기')
   const [job, setJob] = useState('')
   const [compare, setCompare] = useState(false)
@@ -88,6 +88,16 @@ export default function AnalyticsPage() {
               </button>
             })}
           </div>
+          <section className="analytics-card card" style={{ padding: 16 }}>
+            <div className="analytics-card-head"><div><strong>공고별 전형 현황</strong><span>공고마다 단계별로 몇 명이 어디에 있는지 한눈에 봐요. 행을 누르면 지원자 목록으로 이동해요.</span></div></div>
+            <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, minWidth: 620 }}>
+              <thead><tr style={{ color: 'var(--text-muted)', fontSize: 12, textAlign: 'left' }}><th style={{ padding: '6px 4px' }}>공고</th>{STAGES.map((st) => <th key={st} style={{ textAlign: 'center' }}>{st}</th>)}<th style={{ textAlign: 'center' }}>탈락</th><th style={{ textAlign: 'center' }}>전형 종료</th></tr></thead>
+              <tbody>{s.jobs.filter((j) => j.status !== '승인 대기').map((j) => { const cs = s.cands.filter((c) => !c.deleted && c.jobId === j.id); const act = cs.filter((c) => c.status === 'active'); const ended = cs.filter((c) => c.status !== 'active'); const rej = ended.filter((c) => c.result === '불합격').length
+                return <tr key={j.id} onClick={() => go('지원자', { job: j.id })} style={{ cursor: 'pointer', borderTop: '1px solid var(--border)' }}>
+                  <td style={{ padding: '10px 4px' }}><strong>{j.title}</strong><br /><small style={{ color: 'var(--text-muted)' }}>{j.team} · {j.type} · {j.owner} · {j.status}</small></td>
+                  {STAGES.map((st) => { const n = act.filter((c) => c.stage === st).length; return <td key={st} style={{ textAlign: 'center', fontWeight: n ? 700 : 400, color: n ? 'var(--text)' : 'var(--text-muted)' }}>{n}</td> })}
+                  <td style={{ textAlign: 'center', color: rej ? 'var(--danger, #d92d20)' : 'var(--text-muted)' }}>{rej}</td><td style={{ textAlign: 'center', color: 'var(--text-muted)' }}>{ended.length}</td></tr> })}</tbody></table></div>
+          </section>
           <div className="analytics-two-column">
             <section className="analytics-card card funnel-card">
               <div className="analytics-card-head"><div><strong>전형 단계별 퍼널</strong><span>지원자 {fCands.length}명의 단계별 전환 현황</span></div><FilterMenu label="공고별 보기" value={jobTitle(funnelJob)} options={s.jobs.map((j) => j.title)} onChange={(t) => setFunnelJob(jobIdOf(t))} /></div>

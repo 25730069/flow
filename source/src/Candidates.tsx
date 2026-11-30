@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Bold, BriefcaseBusiness, CalendarDays, Check, Ch
 import { Avatar, Badge, Button, Checkbox, Empty, Field, FilterMenu, Modal, MoreMenu, Select, TagInput, fmtWon, toneOf } from './ui'
 import { Chip, Notice } from './kit'
 import { rankByJob } from './fit'
-import { ROUNDS, STAGES, TODAY, addActivity, addDays, aiQuestions, candOf, candScore, dow, download, familyOf, jobOf, md, mdw, nextInterview, nowStamp, resumeLines, rubricLabels, uid, useApp, weekStart, ymd, type Cand, type FileKind, type Interview, type Job, type Offer, type State } from './store'
+import { ROUNDS, STAGES, TODAY, addActivity, addDays, aiQuestions, blocksOf, suggestSlots as freeSlots, candOf, candScore, dow, download, familyOf, jobOf, md, mdw, nextInterview, nowStamp, resumeLines, rubricLabels, uid, useApp, weekStart, ymd, type Cand, type FileKind, type Interview, type Job, type Offer, type State } from './store'
 import { TEAM_LEAD, addInterview, addToPool, convertToJoiner, endCand, moveCand, nextStage, restoreCand, submitEval } from './actions'
 
 export const INTERVIEWERS = ['이준호', '정하늘', '한민재', '박다은', '김하린', '서지원', '강도윤']
@@ -25,6 +25,8 @@ export function InterviewModal({ onClose, candId, existing }: { onClose: () => v
   const endMin = (t: string, d: number) => { const [h, m] = t.split(':').map(Number); return h * 60 + m + d }
   const conflicts = who.filter((n) => s.interviews.some((i) => i.id !== existing?.id && !i.done && i.date === date && i.interviewers.includes(n) && endMin(i.time, 0) < endMin(time, +dur) && endMin(i.time, i.dur) > endMin(time, 0)))
   const valid = cid && date && time && who.length > 0
+  const [slots, setSlots] = useState<{ date: string; time: string }[] | null>(null)
+  const away = who.filter((n) => blocksOf(s, n, date, existing?.id).some((b) => b.kind === '휴가' && b.from === 0))
   return (
     <Modal title={existing ? '면접 일정 수정' : '면접 일정 만들기'} subtitle="후보자에게 확정 메일이 발송돼요" onClose={onClose}
       actions={<><Button onClick={onClose}>취소</Button><Button variant="primary" disabled={!valid} onClick={() => {
@@ -43,7 +45,13 @@ export function InterviewModal({ onClose, candId, existing }: { onClose: () => v
       <Field label="면접관">
         <div className="x-pill-btns">{INTERVIEWERS.map((n) => <Chip key={n} on={who.includes(n)} onClick={() => setWho(who.includes(n) ? who.filter((x) => x !== n) : [...who, n])}>{n}</Chip>)}</div>
       </Field>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+        <Button variant="secondary" disabled={!who.length} onClick={() => setSlots(freeSlots(s, who, +dur, existing?.id))}><Sparkles size={13} /> 일정 자동 추천</Button>
+        <span className="hint" style={{ margin: 0 }}>면접관 {who.length}명 · {dur}분 · 모두 가능한 시간만 찾아요 (휴가·미팅·다른 면접 반영)</span>
+      </div>
+      {slots && <div style={{ marginTop: 8 }}>{slots.length === 0 ? <Notice tone="warn">2주 안에 모두 가능한 시간이 없어요. 면접관을 줄이거나 진행 시간을 바꿔 보세요.</Notice> : <div className="x-pill-btns">{slots.map((o) => <Chip key={o.date + o.time} on={o.date === date && o.time === time} onClick={() => { setDate(o.date); setTime(o.time) }}>{md(o.date)}({dow(o.date)}) {o.time}</Chip>)}</div>}</div>}
       {conflicts.length > 0 && <Notice tone="warn">{conflicts.join(', ')}님은 같은 시간에 다른 면접이 있어요. 시간을 조정해 주세요.</Notice>}
+      {away.length > 0 && <Notice tone="warn">{away.join(', ')}님은 이 날 휴가예요.</Notice>}
     </Modal>
   )
 }
@@ -190,7 +198,9 @@ export function CandidatesList() {
   const active = base.filter((c) => c.status === 'active')
   const rows = active.filter((c) => (!owner || c.evaluators.includes(owner)) && (!stage || c.stage === stage) && (!jobTitle || jobOf(s, c.jobId)?.title === jobTitle) && (focus === null || CHECKS[focus].test(s, c)))
   const rankMap = jobId && showRank ? rankByJob(s, jobId) : {}
-  const selC = rows.filter((c) => sel.includes(c.id))
+  const selC = active.filter((c) => sel.includes(c.id))
+  const cmpMsg = selC.length < 2 ? '비교하려면 지원자를 2명 이상 선택해 주세요.' : selC.length > 4 ? '한 번에 최대 4명까지 비교할 수 있어요.' : '서로 다른 공고의 지원자는 비교할 수 없어요. 같은 공고 지원자만 선택해 주세요.'
+  useEffect(() => { setSel([]) }, [jobId])
   const canCompare = selC.length >= 2 && selC.length <= 4 && new Set(selC.map((c) => c.jobId)).size === 1
   const counts = CHECKS.map((ch) => active.filter((c) => ch.test(s, c)).length)
   const ids = (v: string[]) => v.length ? v : sel
@@ -261,7 +271,7 @@ export function CandidatesList() {
             <Button variant="primary" onClick={() => { set((d) => { const c = candOf(d, curPool.id)!; restoreCand(d, c.id); c.jobId = sugJob.id; c.stage = '지원 접수'; c.evals = []; c.evalDone = 0; addActivity(c, '재연락', `${sugJob.title} 공고에 인재풀에서 추가했어요.`) }); toast(`${curPool.name}님을 ${sugJob.title} 공고에 추가했어요.`); setTab('전형 진행 중') }}>이 공고에 추가</Button></aside>}
         </div>
       )}
-      {sel.length > 0 && tab === '전형 진행 중' && <div className="bulk-bar recruitment-bulk"><span><strong>{sel.length}명</strong> 선택됨</span><div><Button variant="ghost" onClick={() => { setOne([]); setModal('eval') }}>평가자 지정</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('move') }}>전형 단계 변경</Button><Button variant="primary" onClick={() => canCompare ? go('지원자 비교', { ids: sel.join(',') }) : toast('같은 공고의 지원자를 2~4명 선택해 주세요.')}><Sparkles size={14} /> 비교하기</Button><Button variant="ghost" onClick={() => go('메일', { cand: sel[0] })}>메일 쓰기</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('end') }}>전형 종료</Button><Button variant="secondary" onClick={exportCsv}><Download size={14} /> 엑셀 다운로드</Button></div></div>}
+      {sel.length > 0 && tab === '전형 진행 중' && <div className="bulk-bar recruitment-bulk"><span><strong>{sel.length}명</strong> 선택됨</span><div><Button variant="ghost" onClick={() => { setOne([]); setModal('eval') }}>평가자 지정</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('move') }}>전형 단계 변경</Button><Button variant="primary" onClick={() => canCompare ? go('지원자 비교', { ids: selC.map((c) => c.id).join(',') }) : toast(cmpMsg)}><Sparkles size={14} /> 비교하기</Button><Button variant="ghost" onClick={() => go('메일', { cand: sel.join(',') })}>메일 쓰기</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('end') }}>전형 종료</Button><Button variant="secondary" onClick={exportCsv}><Download size={14} /> 엑셀 다운로드</Button></div></div>}
       {drag && (() => { const c = candOf(s, drag.id)!; return <div className="confirm-overlay"><div className="confirm-modal card"><div className="confirm-alert"><Mail size={22} /></div><strong>전형 단계를 변경할까요?</strong><p>{c.name}님을 ‘{drag.to}’ 단계로 이동하고 안내 메일을 보낼 수 있어요.</p><div className="stage-change-summary"><span>{c.stage}</span><ArrowRight size={16} /><strong>{drag.to}</strong></div><label className="confirm-check" onClick={() => setMail(!mail)} style={{ cursor: 'pointer' }}><span className={`fake-checkbox ${mail ? 'checked' : ''}`}>{mail && <Check size={12} />}</span>단계 변경 안내 메일 보내기</label><div><Button variant="secondary" onClick={() => setDrag(null)}>취소</Button><Button variant="primary" onClick={() => { set((d) => { moveCand(d, drag.id, drag.to); if (mail) addActivity(candOf(d, drag.id)!, '메일', `${drag.to} 단계 안내 메일을 보냈어요.`) }); toast(`${c.name}님을 ${drag.to} 단계로 옮겼어요.`); setDrag(null) }}>{mail ? '변경하고 메일 보내기' : '변경'}</Button></div></div></div> })()}
       {modal === 'add' && <AddCandModal jobId={jobId} onClose={() => setModal(null)} />}
       {modal === 'eval' && <EvaluatorModal ids={ids(one)} onClose={() => { setModal(null); setSel([]); setOne([]) }} />}
@@ -486,11 +496,7 @@ const overlaps = (s: State, who: string[], date: string, time: string, dur: numb
   const m = (t: string) => { const [h, mm] = t.split(':').map(Number); return h * 60 + mm }
   return who.some((n) => s.interviews.some((i) => i.id !== ignore && !i.done && i.date === date && i.interviewers.includes(n) && m(i.time) < m(time) + dur && m(i.time) + i.dur > m(time)))
 }
-function suggestSlots(s: State, who: string[], dur = 60) {
-  const out: { date: string; time: string }[] = []
-  for (let k = 1; k <= 21 && out.length < 3; k++) { const d = addDays(TODAY, k); if (['토', '일'].includes(dow(d))) continue; for (const t of ['10:30', '14:00', '11:00', '15:30']) { if (out.length < 3 && !overlaps(s, who, d, t, dur) && !out.some((x) => x.date === d)) out.push({ date: d, time: t }) } }
-  return out
-}
+function suggestSlots(s: State, who: string[], dur = 60) { return freeSlots(s, who, dur, undefined, 3) }
 
 function ScheduleModal({ candId, onClose, onMobile }: { candId?: string; onClose: () => void; onMobile: (id: string) => void }) {
   const { s, set, toast } = useApp()
