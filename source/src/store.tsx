@@ -57,10 +57,9 @@ export type Cand = {
   poolTags: string[]; recontact: string; poolNote: string; converted?: string; deleted?: boolean; sentFirstMail?: boolean; picks?: string[]
   files?: CandFile[]; source?: string; consent?: boolean; late?: boolean; dup?: boolean
 }
-export type Interview = { id: string; candId: string; stage: string; round?: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean; gcal?: boolean; mailed?: boolean; meet?: string }
-export type GCal = { connected: boolean; account: string; autoInvite: boolean; autoMail: boolean; syncBusy: boolean }
+export type Interview = { id: string; candId: string; stage: string; round?: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean; mailed?: boolean; meet?: string }
 export type Offer = { id: string; candId: string; salary: number; startDate: string; level: string; probation: string; letter: string; approvals: { team: '대기' | '승인'; hr: '대기' | '승인' }; status: '작성' | '승인 대기' | '승인 완료' | '발송됨' | '열람' | '수락' | '거절' | '만료'; sentAt?: string; acceptedAt?: string }
-export type TplItem = { id: string; name: string; desc: string }
+export type TplItem = { id: string; name: string; desc: string; questions?: string[] }
 export type EvalTemplate = { id: string; name: string; items: TplItem[]; used: boolean }
 export type MailTpl = { id: string; name: string; subject: string; body: string }
 export type MailRule = { id: string; from: string; to: string; tpl: string; delay: number; on: boolean }
@@ -95,7 +94,6 @@ export type State = {
   v: number; role: Role
   jobs: Job[]; cands: Cand[]; interviews: Interview[]; offers: Offer[]; templates: EvalTemplate[]; mailTpls: MailTpl[]; mailRules: MailRule[]; site: SiteCfg; inbox: Incoming[]; sources: Source[]
   joiners: Joiner[]; tasks: FirstTask[]; obTpls: ObTpl[]; docSettings: { name: string; required: boolean }[]
-  leaves: Leave[]; gcal: GCal
   members: Member[]; goals: Goal[]; oneOnOnes: Record<string, OneOnOne>; meetings: Meeting[]; todos: Todo[]
   org: OrgNode; orgChanges: OrgChange[]; perms: boolean[][]
   rec: { consent: Rec[]; view: Rec[]; del: Rec[]; ai: Rec[] }
@@ -244,18 +242,32 @@ const SEED_OFFERS: Offer[] = [
   { id: 'of2', candId: 'c-seojunho', salary: 68000000, startDate: '2026-12-07', level: 'Senior', probation: '3개월 적용', letter: '', approvals: { team: '승인', hr: '승인' }, status: '열람', sentAt: '2026-11-11 15:00' },
 ]
 
-const SEED_TEMPLATES: EvalTemplate[] = [
+const TPL_Q: Record<string, string[]> = {
+  '문제 해결': ['가장 복잡했던 장애·문제를 어떻게 구조화해서 풀었는지 단계별로 설명해 주세요.', '해결한 뒤 재발을 막기 위해 무엇을 남겼나요?'],
+  'API 설계': ['API 에러 규약과 버전 관리는 어떻게 했나요?', '확장성과 안정성이 충돌했을 때 무엇을 먼저 택했나요?'],
+  '협업': ['의견이 갈렸을 때 합의를 만든 장면을 구체적으로 설명해 주세요.', '의사결정 근거를 팀에 어떻게 공유했나요?'],
+  '문제 정의': ['사용자 문제를 정의한 과정과 그 근거(리서치·데이터)를 설명해 주세요.', '처음 정의한 문제가 틀렸다고 느꼈던 적이 있나요?'],
+  '시각 완성도': ['디자인 원칙을 팀과 일관되게 지키기 위해 한 일은 무엇인가요?'],
+  '투명한 커뮤니케이션': ['불리한 정보를 팀에 공유해야 했던 경험을 설명해 주세요.'],
+  '목표 지향': ['목표를 수치로 정의하고 달성 여부를 확인한 사례를 알려주세요.'],
+}
+const SEED_TEMPLATES_RAW: EvalTemplate[] = [
   { id: 't1', name: 'Product Engineer', used: true, items: [{ id: 'a', name: '투명한 커뮤니케이션', desc: '정보와 맥락을 숨김없이 공유하고 명확하게 소통합니다.' }, { id: 'b', name: '높은 수준에 대한 집요함', desc: '더 나은 결과를 위해 기준을 높이고 끝까지 파고듭니다.' }, { id: 'c', name: '목표 지향', desc: '일의 목적과 측정 가능한 결과를 중심으로 실행합니다.' }, { id: 'd', name: '기술적 문제 해결', desc: '복잡한 문제를 구조화하고 적합한 기술로 해결합니다.' }] },
   { id: 't2', name: '백엔드 엔지니어', used: true, items: [{ id: 'a', name: '문제 해결', desc: '복잡한 문제를 구조화하고 해결책을 검증하는가?' }, { id: 'b', name: 'API 설계', desc: '확장성과 안정성을 고려해 API를 설계하는가?' }, { id: 'c', name: '협업', desc: '의사결정 근거를 투명하게 공유하는가?' }] },
   { id: 't3', name: '프로덕트 디자이너', used: false, items: [{ id: 'a', name: '문제 정의', desc: '사용자 문제를 구조화하고 정의하는가?' }, { id: 'b', name: '시각 완성도', desc: '일관된 인터페이스 원칙으로 설계하는가?' }, { id: 'c', name: '협업', desc: '개발·기획과 효과적으로 협업하는가?' }] },
   { id: 't4', name: 'B2B 세일즈', used: false, items: [{ id: 'a', name: '고객 이해', desc: '고객의 의사결정 구조를 파악하는가?' }, { id: 'b', name: '협상력', desc: '이해관계를 조율해 합의를 이끄는가?' }, { id: 'c', name: '관계 형성', desc: '신뢰를 바탕으로 장기 관계를 만드는가?' }] },
 ]
+const SEED_TEMPLATES: EvalTemplate[] = SEED_TEMPLATES_RAW.map((t) => ({ ...t, items: t.items.map((it) => ({ ...it, questions: it.questions ?? TPL_Q[it.name] ?? [`${it.name}을(를) 보여줄 수 있는 대표 경험을 상황·행동·결과 순서로 설명해 주세요.`] })) }))
 
 const SEED_MAIL_TPLS: MailTpl[] = [
   { id: 'm1', name: '면접 일정 안내', subject: '[flow] #후보자님, #전형단계 일정을 안내드립니다', body: '안녕하세요, #후보자님.\n#회사의 #채용공고에 지원해 주셔서 감사합니다.\n다음 #전형단계 일정을 조율하고자 합니다. 아래 링크에서 가능한 시간을 선택해 주세요.\n\n궁금한 점이 있다면 이 메일에 회신해 주세요.\n감사합니다.' },
   { id: 'm2', name: '불합격 안내', subject: '[flow] #채용공고 전형 결과 안내', body: '안녕하세요, #후보자님.\n#회사의 #채용공고에 관심을 가져 주셔서 감사합니다.\n아쉽게도 이번에는 함께하지 못하게 되었습니다. 소중한 시간 내주셔서 감사드립니다.' },
+  { id: 'm4', name: '서류 평가 안내', subject: '[flow] #후보자님, 서류 평가가 시작되었습니다', body: '안녕하세요, #후보자님.\n#회사 #채용공고에 지원해 주셔서 감사합니다.\n지원서가 정상적으로 접수되어 서류 평가를 진행하고 있어요. 결과는 영업일 기준 5일 이내에 안내드릴게요.' },
+  { id: 'm5', name: '처우 협의 안내', subject: '[flow] #후보자님, 처우 협의를 안내드립니다', body: '안녕하세요, #후보자님.\n#회사 #채용공고 전형에 함께하고 싶어 처우 협의를 시작하려고 해요.\n가능한 시간대를 회신해 주시면 담당자가 연락드릴게요.' },
   { id: 'm3', name: '합격 안내', subject: '[flow] #후보자님, 최종 합격을 축하드립니다', body: '안녕하세요, #후보자님.\n#회사 #채용공고 전형에 최종 합격하셨습니다. 곧 오퍼 레터를 보내드리겠습니다.' },
 ]
+/** 전형 단계로 이동할 때 자동으로 나가는 안내 메일 */
+export const STAGE_TPL: Record<string, string> = { '서류 평가': 'm4', 면접: 'm1', '처우 협의': 'm5', '최종 합격': 'm3' }
 const SEED_MAIL_RULES: MailRule[] = [
   { id: 'r1', from: '서류 평가', to: '불합격', tpl: 'm2', delay: 24, on: true },
   { id: 'r2', from: '서류 평가', to: '면접', tpl: 'm1', delay: 0, on: true },
@@ -406,11 +418,11 @@ const SEED_REC = () => ({
 })
 
 export const SEED_STATE = (): State => ({
-  v: 7, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
+  v: 8, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
   inbox: SEED_INBOX.map((x) => ({ ...x })), sources: SEED_SOURCES.map((x) => ({ ...x })),
   site: { published: true, url: 'our-team.careers', intro: '우리는 복잡한 업무를 더 단순하고 즐겁게 만드는 팀입니다.', copyIdx: 0, copies: ['좋은 동료와 함께, 일의 다음 장을 만듭니다.', '당신의 가능성이 팀의 성장이 되는 곳.', '더 나은 일의 방식을 함께 설계해요.'] },
   joiners: SEED_JOINERS(), tasks: SEED_TASKS(), obTpls: OB_TPLS, docSettings: DOCS.map((name, i) => ({ name, required: i < 3 })),
-  leaves: SEED_LEAVES.map((l) => ({ ...l })), gcal: { connected: false, account: '', autoInvite: true, autoMail: true, syncBusy: true }, members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
+  members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
   rec: SEED_REC(), feed: [
     { id: 'f1', text: '신유나님이 오퍼를 수락했어요. 구성원 초대를 진행해 주세요.', at: '2026-11-12 09:14', to: '지원자' },
     { id: 'f2', text: '이준호님이 김서윤님의 면접 평가를 제출했어요.', at: '2026-11-12 10:24', to: '지원자' },
@@ -460,10 +472,10 @@ type Ctx = {
 }
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
-const KEY = 'flow-demo-v7'
+const KEY = 'flow-demo-v8'
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 7) return p } } catch { /* ignore */ } return SEED_STATE() })
+  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 8) return p } } catch { /* ignore */ } return SEED_STATE() })
   const [route, setRoute] = useState<Route>(parseHash)
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
   const sRef = useRef(s); sRef.current = s
@@ -597,16 +609,8 @@ export const download = (name: string, text: string) => {
 const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m }
 const hhmm = (n: number) => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`
 export type Block = { kind: '면접' | '미팅' | '휴가'; title: string; from: number; to: number }
-export const leaveOn = (s: State, name: string, date: string) => s.leaves.find((l) => l.name === name && l.status !== '반려' && l.from <= date && date <= l.to)
-export const blocksOf = (s: State, name: string, date: string, ignoreIv?: string): Block[] => {
-  const out: Block[] = []
-  const lv = leaveOn(s, name, date)
-  if (s.gcal.syncBusy && lv && (lv.type === '연차' || lv.type === '교육')) out.push({ kind: '휴가', title: lv.type, from: 0, to: 24 * 60 })
-  else if (s.gcal.syncBusy && lv && lv.type === '반차') out.push({ kind: '휴가', title: '반차', from: 9 * 60, to: 14 * 60 })
-  s.interviews.filter((i) => i.id !== ignoreIv && !i.done && i.date === date && i.interviewers.includes(name)).forEach((i) => out.push({ kind: '면접', title: `${candOf(s, i.candId)?.name ?? ''} ${i.round ?? i.stage}`, from: mins(i.time), to: mins(i.time) + i.dur }))
-  if (s.gcal.syncBusy) s.meetings.filter((m) => m.date === date && m.attendees.includes(name)).forEach((m) => out.push({ kind: '미팅', title: m.title, from: mins(m.time), to: mins(m.time) + m.dur }))
-  return out
-}
+export const blocksOf = (s: State, name: string, date: string, ignoreIv?: string): Block[] =>
+  s.interviews.filter((i) => i.id !== ignoreIv && !i.done && i.date === date && i.interviewers.includes(name)).map((i) => ({ kind: '면접' as const, title: `${candOf(s, i.candId)?.name ?? ''} ${i.round ?? i.stage}`, from: mins(i.time), to: mins(i.time) + i.dur }))
 /* 모든 면접관이 비어 있는 시간 후보 (평일 10~18시, 30분 단위) */
 export const suggestSlots = (s: State, who: string[], dur: number, ignoreIv?: string, max = 4): { date: string; time: string }[] => {
   const out: { date: string; time: string }[] = []

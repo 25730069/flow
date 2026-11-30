@@ -96,7 +96,7 @@ export function JobWizard({ job, onClose, startStep = 0 }: { job?: Job; onClose:
         {step === 2 && <div className="wizard-form">
           <div className="wizard-section-title"><strong>전형 설정</strong><span>카드를 끌어 순서를 바꾸고 단계별 평가 방식을 정하세요.</span></div>
           <div className="stage-builder">{f.stages.map((stage, index) => <article draggable onDragStart={() => setDragIndex(index)} onDragOver={(e) => e.preventDefault()} onDrop={() => dropStage(index)} className="stage-builder-card" key={stage}><GripVertical size={17} /><span className="stage-index">{index + 1}</span><strong>{stage}</strong>
-            <label><span>평가 템플릿</span><Select value={s.templates.find((t) => stage.includes('인터뷰') ? t.name.includes(f.title) : false)?.id ?? ''} onChange={() => toast('평가 템플릿을 연결했어요.')} placeholder="템플릿 없음" options={s.templates.map((t) => ({ value: t.id, label: t.name }))} /></label>
+            <label><span>면접 템플릿</span><Select value={s.templates.find((t) => stage.includes('인터뷰') ? t.name.includes(f.title) : false)?.id ?? ''} onChange={() => toast('면접 템플릿을 연결했어요.')} placeholder="템플릿 없음" options={s.templates.map((t) => ({ value: t.id, label: t.name }))} /></label>
             <label><span>평가자</span><button type="button">{stage.includes('인터뷰') ? <><Avatar name="이준호" tone="blue" /> 이준호 외 1명</> : '담당자 지정'} <ChevronDown size={13} /></button></label>
             <button type="button" className="more-button" aria-label="단계 삭제" onClick={() => setF({ ...f, stages: f.stages.filter((x) => x !== stage) })}><Trash2 size={16} /></button></article>)}</div>
           <div className="x-pill-btns" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{STAGES.filter((x) => !f.stages.includes(x)).map((x) => <button type="button" className="add-stage" key={x} onClick={() => setF({ ...f, stages: [...f.stages, x] })}><Plus size={15} /> {x}</button>)}</div>
@@ -187,7 +187,7 @@ export function JobsPage() {
 }
 
 
-/* ───────── 평가 템플릿 ───────── */
+/* ───────── 면접 템플릿 ───────── */
 export function TemplatesPage() {
   const { s, set, toast } = useApp()
   const [sel, setSel] = useState(s.templates[0]?.id ?? '')
@@ -198,16 +198,19 @@ export function TemplatesPage() {
   const [del, setDel] = useState(false)
   return (
     <main className="main-content recruitment-page">
-      <PageTitle title="평가 템플릿" description="직무별 평가 기준을 일관되게 설계하세요." action={<Button variant="primary" disabled={!dirty} onClick={() => { set((d) => { d.templates[d.templates.findIndex((t) => t.id === draft!.id)] = draft! }); toast('변경사항을 저장했어요.') }}>변경사항 저장</Button>} />
+      <PageTitle title="면접 템플릿" description="포지션별 평가 항목과 면접 질문을 만들어 두면 지원자 상세에서 바로 활용할 수 있어요." action={<Button variant="primary" disabled={!dirty} onClick={() => { set((d) => { d.templates[d.templates.findIndex((t) => t.id === draft!.id)] = draft! }); toast('변경사항을 저장했어요.') }}>변경사항 저장</Button>} />
       <div className="editor-layout">
         <aside className="template-list card">
           <div className="template-list-head"><strong>직무 템플릿</strong><button type="button" aria-label="새 템플릿" onClick={() => { const t: EvalTemplate = { id: uid('t'), name: '새 템플릿', used: false, items: [{ id: uid('i'), name: '평가 항목', desc: '' }] }; set((d) => { d.templates.push(t) }); setSel(t.id) }}><Plus size={16} /></button></div>
           {s.templates.map((t) => <button type="button" key={t.id} className={sel === t.id ? 'selected' : ''} onClick={() => setSel(t.id)}><BriefcaseBusiness size={16} /><span><strong>{t.name}</strong><small>항목 {t.items.length}개{t.used ? ' · 사용 중' : ''}</small></span><ChevronRight size={15} /></button>)}
         </aside>
         {draft && cur ? <section className="template-editor card">
-          <div className="template-title"><div><Badge tone="indigo">직무 평가</Badge><input value={draft.name} style={{ border: 0, outline: 0, font: 'inherit', fontWeight: 700, fontSize: 16, display: 'block', width: '100%' }} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /><span>각 항목은 1–5점 척도로 평가됩니다.</span></div>
+          <div className="template-title"><div><Badge tone="indigo">직무 평가</Badge><input value={draft.name} style={{ border: 0, outline: 0, font: 'inherit', fontWeight: 700, fontSize: 16, display: 'block', width: '100%' }} onChange={(e) => setDraft({ ...draft, name: e.target.value })} /><span>항목별 면접 질문을 적어 두면 지원자 상세에서 바로 쓸 수 있어요.</span></div>
             <div style={{ display: 'flex', gap: 8 }}><Button variant="secondary" onClick={() => { const t = { ...structuredClone(cur), id: uid('t'), name: cur.name + ' (복사)', used: false }; set((d) => { d.templates.push(t) }); setSel(t.id); toast('복제했어요.') }}>복제</Button><Button variant="secondary" onClick={() => setDel(true)}>삭제</Button><Button variant="secondary" onClick={() => setDraft({ ...draft, items: [...draft.items, { id: uid('i'), name: '', desc: '' }] })}><Plus size={15} /> 평가 항목</Button></div></div>
-          <div className="evaluation-items">{draft.items.map((item, index) => <div className="evaluation-item" key={item.id}><GripVertical size={17} /><div className="evaluation-copy"><input value={item.name} placeholder="항목 이름" onChange={(e) => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, name: e.target.value } : x) })} /><textarea value={item.desc} placeholder="평가 가이드" onChange={(e) => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, desc: e.target.value } : x) })} /></div><div className="scale-preview"><small>평가 척도</small><div>{[1, 2, 3, 4, 5].map((n) => <span key={n}>{n}</span>)}</div></div><button type="button" aria-label="항목 삭제" className="trash-button" disabled={draft.items.length <= 1} onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== index) })}><Trash2 size={16} /></button></div>)}</div>
+          <div className="evaluation-items">{draft.items.map((item, index) => <div className="evaluation-item" key={item.id}><GripVertical size={17} /><div className="evaluation-copy"><input value={item.name} placeholder="항목 이름" onChange={(e) => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, name: e.target.value } : x) })} /><textarea value={item.desc} placeholder="평가 가이드" onChange={(e) => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, desc: e.target.value } : x) })} />
+            <div style={{ marginTop: 8, display: 'grid', gap: 6 }}><small style={{ color: 'var(--text-muted)' }}>면접 질문 {(item.questions ?? []).length}개 · 지원자 상세에서 바로 활용돼요</small>
+              {(item.questions ?? []).map((q, qi) => <div key={qi} style={{ display: 'flex', gap: 6 }}><input style={{ flex: 1 }} value={q} onChange={(e) => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, questions: (x.questions ?? []).map((y, k) => k === qi ? e.target.value : y) } : x) })} /><button type="button" aria-label="질문 삭제" className="trash-button" onClick={() => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, questions: (x.questions ?? []).filter((_, k) => k !== qi) } : x) })}><Trash2 size={14} /></button></div>)}
+              <div><Button variant="ghost" onClick={() => setDraft({ ...draft, items: draft.items.map((x) => x.id === item.id ? { ...x, questions: [...(x.questions ?? []), ''] } : x) })}><Plus size={13} /> 면접 질문 추가</Button></div></div></div><div className="scale-preview"><small>평가 척도</small><div>{[1, 2, 3, 4, 5].map((n) => <span key={n}>{n}</span>)}</div></div><button type="button" aria-label="항목 삭제" className="trash-button" disabled={draft.items.length <= 1} onClick={() => setDraft({ ...draft, items: draft.items.filter((_, i) => i !== index) })}><Trash2 size={16} /></button></div>)}</div>
         </section> : <section className="template-editor card"><Empty title="템플릿을 선택하세요" /></section>}
       </div>
       {del && cur && <Confirm tone="danger" title="템플릿을 삭제할까요?" text={cur.used ? '사용 중인 템플릿이에요. 삭제하면 해당 공고의 평가 항목이 비어요.' : '삭제하면 되돌릴 수 없어요.'} confirmLabel="삭제" onClose={() => setDel(false)} onConfirm={() => { set((d) => { d.templates = d.templates.filter((t) => t.id !== cur.id) }); setSel(s.templates.find((t) => t.id !== cur.id)?.id ?? ''); toast('삭제했어요.') }} />}

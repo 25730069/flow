@@ -17,7 +17,7 @@ const navigation: { label: string; icon: LucideIcon; children?: string[] }[] = [
   { label: '홈', icon: Home },
   { label: '채용', icon: BriefcaseBusiness, children: ['공고', '지원자', '지원자 비교', '면접 일정'] },
   { label: '채용 분석', icon: Gauge },
-  { label: '설정', icon: Settings, children: ['권한·데이터', '평가 템플릿', '메일'] },
+  { label: '설정', icon: Settings, children: ['권한·데이터', '면접 템플릿', '메일'] },
 ]
 const roleMenu: Record<Role, string[]> = {
   'HR 담당자': ['홈', '채용', '채용 분석', '설정'],
@@ -41,13 +41,12 @@ function Sidebar({ page, role, open, onNavigate, onClose }: { page: string; role
           const active = page === item.label || !!item.children?.includes(page)
           return (
             <div className="nav-group" key={item.label}>
-              <button type="button" className={`nav-item ${active ? 'active' : ''}`} onClick={() => onNavigate(kids?.[0] ?? item.label)}><Icon size={19} /><span>{item.label}</span>{kids && <ChevronDown size={14} className="nav-chevron" />}</button>
+              <button type="button" className={`nav-item ${active ? 'active' : ''}`} onClick={() => onNavigate(kids?.[0] ?? item.label)}><Icon size={19} /><span>{item.label === '홈' ? '채용 대시보드' : item.label}</span>{kids && <ChevronDown size={14} className="nav-chevron" />}</button>
               {kids && active && <div className="subnav">{kids.map((c) => <button type="button" key={c} onClick={() => onNavigate(c)} className={page === c ? 'selected' : ''}>{c}</button>)}</div>}
             </div>
           )
         })}
       </nav>
-      <div className="sidebar-footer"><div className="trial-copy"><span>도입 42일째</span><strong>팀의 흐름이 쌓이고 있어요</strong></div><div className="trial-track"><span /></div></div>
     </aside>
   )
 }
@@ -137,7 +136,7 @@ function HomeDashboard() {
   return (
     <main className="main-content">
       <div className="page-heading">
-        <div><div className="greeting">좋은 아침이에요, {user.slice(1)}님</div><div className="page-subtitle">공고부터 서류 검토, 면접 일정, 안내 메일까지 채용 과정을 도와드려요.</div></div>
+        <div><div className="greeting">채용 대시보드</div><div className="page-subtitle">우리 회사 채용 현황 · {user.slice(1)}님, 오늘 처리할 일을 모아뒀어요.</div></div>
         <div className="date-chip"><CalendarDays size={16} /> 2026년 11월 12일 {dow(TODAY)}요일</div>
       </div>
       {cmpJob && <button type="button" className="card" onClick={() => go('지원자 비교', { ids: cmpTop.join(',') })} style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%', textAlign: 'left', padding: '12px 16px', marginBottom: 12, borderColor: 'var(--primary)' }}><Sparkles size={18} /><span><strong>비교할 지원자가 있어요</strong><br /><small style={{ color: 'var(--text-muted)' }}>{cmpJob.j.title} · 서류 평가 이후 {cmpJob.cs.length}명 — AI가 직무 기준으로 먼저 볼 순서를 정리했어요.</small></span><ArrowRight size={16} style={{ marginLeft: 'auto' }} /></button>}
@@ -162,11 +161,6 @@ function HomeDashboard() {
             <div className="schedule-date"><strong>{TODAY.slice(8)}</strong><span>{dow(TODAY)}요일</span></div>
             <div className="schedule-items">{todayIvs.length === 0 && <div className="x-muted x-small" style={{ padding: 8 }}>오늘 면접이 없어요</div>}{todayIvs.map((i) => (
               <button type="button" className="schedule-item" key={i.id} onClick={() => go('면접 일정')} style={{ width: '100%', textAlign: 'left', background: 'transparent' }}><span className="schedule-bar indigo" /><div><strong>{i.time}</strong><span>{candOf(s, i.candId)?.name} · {i.round ?? i.stage}</span></div></button>))}</div>
-          </section>
-          <section className="card" style={{ padding: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><CalendarDays size={18} /><strong>구글 캘린더</strong><Badge tone={s.gcal.connected ? 'indigo' : 'warning'}>{s.gcal.connected ? '연동됨' : '미연동'}</Badge></div>
-            <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '8px 0' }}>{s.gcal.connected ? '면접을 확정하면 캘린더 등록과 후보자 안내 메일이 자동으로 나가요.' : '연동하면 면접 확정과 동시에 캘린더 등록, 후보자 메일 발송이 자동으로 처리돼요.'}</p>
-            <Button variant="secondary" onClick={() => go('면접 일정')}>{s.gcal.connected ? '연동 설정 보기' : '연동하러 가기'}</Button>
           </section>
         </aside>
       </div>
@@ -235,7 +229,7 @@ export default function App() {
   useEffect(() => { const h = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setCmd(true) } }; window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [])
   useEffect(() => { setNavOpen(false) }, [page])
   const parent = parentOf(page)
-  const allowed = (role === '채용 담당자' && ['평가 템플릿', '메일'].includes(page)) || roleMenu[role].includes(parent) && true
+  const allowed = (role === '채용 담당자' && ['면접 템플릿', '메일'].includes(page)) || roleMenu[role].includes(parent) && true
   const navigate = (label: string) => go(label)
   let content
   if (!allowed && page !== '홈') content = <main className="main-content"><div className="x-page"><Empty title="이 역할에서는 볼 수 없는 화면이에요" text={`현재 역할: ${role}`} action={<Button variant="primary" onClick={() => go('홈')}>홈으로</Button>} /></div></main>
@@ -244,7 +238,7 @@ export default function App() {
   else if (page === '지원자') content = route.params.id ? <CandidateDetail id={route.params.id} /> : <CandidatesList />
   else if (page === '지원자 비교') content = <ComparePage />
   else if (page === '면접 일정') content = <InterviewSchedule />
-  else if (page === '평가 템플릿') content = <TemplatesPage />
+  else if (page === '면접 템플릿') content = <TemplatesPage />
   else if (page === '메일') content = <MailPage />
   else if (page === '채용 분석') content = <AnalyticsPage />
   else if (page === '설정' || page === '권한·데이터') content = <PeoplePage page={'설정'} />
