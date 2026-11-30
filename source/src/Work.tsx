@@ -121,7 +121,7 @@ export function AssignmentPage() {
   const goalName = s.goals.find((g) => g.id === parent)?.name
   return (
     <main className="main-content work-page">
-      <Heading title="업무 배정" description="역량 근거와 현재 업무 상황을 함께 보고 가장 적합한 담당자를 찾아요." />
+      <Heading title="구성원 업무 배정" description="기존 구성원의 역량 근거와 현재 업무 상황을 함께 보고 가장 적합한 담당자를 찾아요." />
       {!can('업무 배정') && <Notice tone="warn">현재 역할은 업무를 배정할 수 없어요. (설정 → 권한)</Notice>}
       <section className="assignment-input card"><div className="assignment-input-main"><div className="ai-symbol"><Sparkles size={18} /></div><div><span>새 업무</span><input value={task} onChange={(e) => setTask(e.target.value)} /></div><Button variant="primary" disabled={task.trim().length < 3} onClick={() => { setRes(recommendAssignees(s, task)); setExcluded([]); setAssignedTo(null) }}><Sparkles size={14} /> 담당 후보 추천</Button></div>
         <div className="assignment-options"><label><Target size={14} /> 연결 목표: <select value={parent} onChange={(e) => setParent(e.target.value)} style={{ border: 0, background: 'transparent', font: 'inherit', maxWidth: 260 }}><option value="">연결 안 함</option>{s.goals.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select></label><label><CalendarDays size={14} /> 기한: <input type="date" value={due} onChange={(e) => setDue(e.target.value)} style={{ border: 0, background: 'transparent', font: 'inherit' }} /></label><span><Users size={14} /> {goalName ? '목표와 함께 관리' : '단독 업무'}</span></div></section>
@@ -298,7 +298,7 @@ export function TodosPage() {
 }
 
 export default function WorkPage({ page }: { page: string }) {
-  if (page === '업무 배정') return <AssignmentPage />
+  if (page === '구성원 업무 배정') return <AssignmentPage />
   if (page === '원온원') return <OneOnOnePage />
   if (page === '미팅') return <MeetingsPage />
   if (page === '오늘의 할 일') return <TodosPage />

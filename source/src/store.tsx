@@ -20,7 +20,9 @@ export const nowStamp = () => `${md(TODAY)} ${new Date().toTimeString().slice(0,
 export type Role = 'HR 담당자' | '채용 담당자' | '팀장' | '구성원'
 export const ROLES: Role[] = ['HR 담당자', '채용 담당자', '팀장', '구성원']
 export const ROLE_USER: Record<Role, string> = { 'HR 담당자': '김하린', '채용 담당자': '박다은', 팀장: '정하늘', 구성원: '최유진' }
-export const STAGES = ['지원 접수', '서류 평가', '온라인 코딩 테스트', '테크 인터뷰', '피어 인터뷰', '컬처핏', '처우 협의', '최종 합격']
+export const STAGES = ['지원 접수', '서류 평가', '면접', '처우 협의', '최종 합격']
+export const mapStage = (st: string) => /코딩|인터뷰|컬처핏/.test(st) ? '면접' : st
+export const ROUNDS = ['코딩 테스트', '1차 면접', '2차 면접', '최종 면접']
 
 export type JobStatus = '승인 대기' | '공고 준비' | '접수 중' | '접수 마감' | '종료'
 export const JOB_STATUS: JobStatus[] = ['승인 대기', '공고 준비', '접수 중', '접수 마감', '종료']
@@ -33,9 +35,11 @@ export const PRESETS: Record<Preset, { desc: string; weights: [string, number][]
 export type JobHist = { at: string; text: string; by: string }
 export type Job = {
   id: string; title: string; team: string; type: string; owner: string; location: string; deadline: string; public: boolean; favorite: boolean; open: boolean; duties: string[]; skills: string[]; intro: string; stages: string[]; group: string
-  status: JobStatus; preset: Preset; period: string; headcount: number; reason: string; requestedBy: string; approvedBy: string
+  status: JobStatus; preset: Preset; period: string; need: string; months: number; internStart: string; headcount: number; reason: string; requestedBy: string; approvedBy: string
   posting: string; postingConfirmed: boolean; channels: string[]; link: string; startAt: string; history: JobHist[]
 }
+export const addMonths = (s: string, n: number) => { const d = new Date(s + 'T00:00:00'); const day = d.getDate(); d.setMonth(d.getMonth() + n); if (d.getDate() !== day) d.setDate(0); return iso(d) }
+export const internPeriod = (j: { type: string; months: number; internStart: string }) => j.type === '인턴' && j.internStart ? `${ymd(j.internStart)} ~ ${ymd(addDays(addMonths(j.internStart, j.months), -1))} (${j.months}개월)` : ''
 export const syncJob = (j: Job) => { j.public = j.status === '접수 중'; j.open = j.status !== '종료' }
 export const addJobHist = (j: Job, text: string, by: string) => { j.history.unshift({ at: nowStamp(), text, by }) }
 export type FileKind = '이력서' | '포트폴리오' | '자기소개서'
@@ -53,7 +57,7 @@ export type Cand = {
   poolTags: string[]; recontact: string; poolNote: string; converted?: string; deleted?: boolean; sentFirstMail?: boolean
   files?: CandFile[]; source?: string; consent?: boolean; late?: boolean; dup?: boolean
 }
-export type Interview = { id: string; candId: string; stage: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean }
+export type Interview = { id: string; candId: string; stage: string; round?: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean }
 export type Offer = { id: string; candId: string; salary: number; startDate: string; level: string; probation: string; letter: string; approvals: { team: '대기' | '승인'; hr: '대기' | '승인' }; status: '작성' | '승인 대기' | '승인 완료' | '발송됨' | '열람' | '수락' | '거절' | '만료'; sentAt?: string; acceptedAt?: string }
 export type TplItem = { id: string; name: string; desc: string }
 export type EvalTemplate = { id: string; name: string; items: TplItem[]; used: boolean }
@@ -61,7 +65,7 @@ export type MailTpl = { id: string; name: string; subject: string; body: string 
 export type MailRule = { id: string; from: string; to: string; tpl: string; delay: number; on: boolean }
 export type Check = { id: string; task: string; kind: 'admin' | 'duty'; status: '대기' | '진행 중' | '완료'; request: string; due: string; owner: string }
 export type Joiner = { id: string; name: string; role: string; team: string; manager: string; buddy: string; start: string; completed: boolean; candId?: string; jobId?: string; checklist: Check[]; docs: Record<string, boolean>; infoRequested: boolean; transferred?: { evidence: number; duties: number; comments: number }; consent: boolean; tpl: string; generated: boolean }
-export type FirstTask = { id: string; joinerId: string; phase: '30일' | '60일' | '90일'; title: string; period: string; evidence: string; source: string[]; gap: string; support: string[]; state: '제안' | '확정' | '제외'; low?: boolean; duty?: string; dutyKind?: 'full' | 'partial'; manual?: boolean }
+export type FirstTask = { id: string; joinerId: string; phase: '즉시 수행' | '지도하 수행' | '교육 후 수행'; title: string; period: string; evidence: string; source: string[]; gap: string; support: string[]; state: '제안' | '확정' | '제외'; low?: boolean; duty?: string; dutyKind?: 'full' | 'partial'; manual?: boolean }
 export type ObTpl = { id: string; name: string; items: { task: string; kind: 'admin' | 'duty'; owner: string; offset: number }[] }
 export type TL = { id: string; type: string; date: string; title: string; text: string; source: string; cap: string; by: string; confirmed: boolean }
 export type Member = {
@@ -126,7 +130,8 @@ const mkEval = (i: number, stage: string, job: string, score: number, d = '2026-
     rubric: labels.map((l, k) => ({ label: l, score: Math.max(1, Math.min(5, Math.round(score + (k === 2 ? -0.8 : k === 0 ? 0.6 : 0)))), note: k === 0 ? '복잡한 문제를 단계별로 구조화합니다.' : k === 1 ? '의사결정 근거를 명확히 설명합니다.' : '갈등 조율 사례는 추가 확인이 필요합니다.' })),
   }
 }
-const mkCand = (id: string, name: string, jobId: string, stage: string, score: number | null, done: number, total: number, extra: Partial<Cand> = {}): Cand => {
+const mkCand = (id: string, name: string, jobId: string, stageIn: string, score: number | null, done: number, total: number, extra: Partial<Cand> = {}): Cand => {
+  const stage = mapStage(stageIn)
   const job = SEED_JOBS.find((j) => j.id === jobId)!
   const ev = Array.from({ length: done }, (_, i) => mkEval(i, stage, job.title, Math.round(((score ?? 4) + (i % 2 ? -0.2 : 0.2)) * 10) / 10))
   return {
@@ -149,7 +154,7 @@ const mkJob = (id: string, title: string, team: string, group: string, owner: st
   const j: Job = {
     id, title, team, group, type, owner, location: '서울 · 하이브리드', deadline: '2026-12-20', public: pub, favorite: fav, open: true, duties: DUTIES[FAMILY(title)], skills: RUBRIC[FAMILY(title)].slice(0, 2),
     intro: `${team}은 안정적이고 확장 가능한 제품 기반을 만들어 고객과 동료의 성장을 돕습니다.`, stages: [...STAGES],
-    status: '접수 중', preset: type === '인턴' ? '인턴형' : '경력형', period: '', headcount: 1, reason: '충원', requestedBy: owner, approvedBy: '정하늘',
+    status: '접수 중', preset: type === '인턴' ? '인턴형' : '경력형', period: '', need: DUTIES[FAMILY(title)][0], months: 2, internStart: '', headcount: 1, reason: '충원', requestedBy: owner, approvedBy: '정하늘',
     posting: `${title}_공고.png`, postingConfirmed: true, channels: ['자사 홈페이지 채용', '채용 사이트'], link: `https://careers.our-team.example/jobs/${id}`, startAt: '2026-10-26',
     history: [{ at: '10.20 10:00', text: '채용 요청을 승인했어요.', by: '정하늘' }, { at: '10.26 09:30', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: owner }], ...x,
   }
@@ -162,7 +167,7 @@ const SEED_JOBS: Job[] = [
   mkJob('j-sa', 'B2B 세일즈 매니저', '영업1팀', '세일즈', '한민재', false, false, { status: '공고 준비', posting: '', postingConfirmed: false, channels: [], link: '', history: [{ at: '11.10 14:20', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
   mkJob('j-fe', '프론트엔드 엔지니어', '플랫폼팀', '엔지니어링', '김하린', true, false),
   mkJob('j-da', '데이터 분석가', '플랫폼팀', '데이터', '김하린', true, false, { status: '접수 마감', deadline: '2026-11-05', history: [{ at: '11.06 00:00', text: '마감일이 지나 접수를 자동으로 마감했어요.', by: '시스템' }, { at: '10.26 09:30', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: '김하린' }, { at: '10.20 10:00', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
-  mkJob('j-in', '프로덕트 디자이너 인턴', '그로스팀', '디자인', '박다은', true, false, { type: '인턴', deadline: '2026-12-06', period: '2027.01.04 ~ 2027.02.26 (8주)', headcount: 2, reason: '겨울 인턴십 · 정규 전환 검토', startAt: '2026-11-09', history: [{ at: '11.09 09:10', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: '박다은' }, { at: '11.04 16:00', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
+  mkJob('j-in', '프로덕트 디자이너 인턴', '그로스팀', '디자인', '박다은', true, false, { type: '인턴', deadline: '2026-12-06', months: 2, internStart: '2027-01-04', need: '그로스팀 화면 디자인과 사용자 리서치 보조', headcount: 2, reason: '겨울 인턴십 · 정규 전환 검토', startAt: '2026-11-09', history: [{ at: '11.09 09:10', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: '박다은' }, { at: '11.04 16:00', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
   mkJob('j-ds', '데이터 엔지니어', '플랫폼팀', '데이터', '김하린', false, false, { status: '승인 대기', posting: '', postingConfirmed: false, channels: [], link: '', startAt: '', approvedBy: '', headcount: 1, reason: '데이터 파이프라인 확장', history: [{ at: '11.11 17:40', text: '채용 요청을 제출했어요.', by: '김하린' }] }),
 ]
 
@@ -222,12 +227,12 @@ const SEED_CANDS = (): Cand[] => {
 }
 
 const SEED_INTERVIEWS: Interview[] = [
-  { id: 'iv1', candId: 'c-yundohyun', stage: '테크 인터뷰', date: '2026-11-10', time: '14:00', dur: 60, interviewers: ['이준호', '정하늘'], location: 'Google Meet', done: true },
-  { id: 'iv2', candId: 'c-kimseoyun', stage: '테크 인터뷰', date: '2026-11-12', time: '10:30', dur: 60, interviewers: ['이준호', '정하늘', '한민재'], location: 'Google Meet', done: true },
-  { id: 'iv3', candId: 'c-leedohyun', stage: '피어 인터뷰', date: '2026-11-12', time: '16:00', dur: 60, interviewers: ['이준호', '서지원'], location: '본사 8층 라운지' },
+  { id: 'iv1', candId: 'c-yundohyun', stage: '면접', round: '1차 면접', date: '2026-11-10', time: '14:00', dur: 60, interviewers: ['이준호', '정하늘'], location: 'Google Meet', done: true },
+  { id: 'iv2', candId: 'c-kimseoyun', stage: '면접', round: '1차 면접', date: '2026-11-12', time: '10:30', dur: 60, interviewers: ['이준호', '정하늘', '한민재'], location: 'Google Meet', done: true },
+  { id: 'iv3', candId: 'c-leedohyun', stage: '면접', round: '2차 면접', date: '2026-11-12', time: '16:00', dur: 60, interviewers: ['이준호', '서지원'], location: '본사 8층 라운지' },
   { id: 'iv4', candId: 'c-kimtaeyun', stage: '서류 평가', date: '2026-11-13', time: '11:00', dur: 30, interviewers: ['박다은'], location: '온라인' },
-  { id: 'iv5', candId: 'c-kimseoyun', stage: '피어 인터뷰', date: '2026-11-13', time: '14:00', dur: 60, interviewers: ['정하늘', '이준호', '서지원'], location: 'Google Meet' },
-  { id: 'iv6', candId: 'c-moonchaewon', stage: '컬처핏', date: '2026-11-16', time: '11:00', dur: 60, interviewers: ['김하린', '박다은'], location: '본사 7층 회의실' },
+  { id: 'iv5', candId: 'c-kimseoyun', stage: '면접', round: '2차 면접', date: '2026-11-13', time: '14:00', dur: 60, interviewers: ['정하늘', '이준호', '서지원'], location: 'Google Meet' },
+  { id: 'iv6', candId: 'c-moonchaewon', stage: '면접', round: '최종 면접', date: '2026-11-16', time: '11:00', dur: 60, interviewers: ['김하린', '박다은'], location: '본사 7층 회의실' },
 ]
 
 const SEED_OFFERS: Offer[] = [
@@ -249,7 +254,7 @@ const SEED_MAIL_TPLS: MailTpl[] = [
 ]
 const SEED_MAIL_RULES: MailRule[] = [
   { id: 'r1', from: '서류 평가', to: '불합격', tpl: 'm2', delay: 24, on: true },
-  { id: 'r2', from: '온라인 코딩 테스트', to: '테크 인터뷰', tpl: 'm1', delay: 0, on: true },
+  { id: 'r2', from: '서류 평가', to: '면접', tpl: 'm1', delay: 0, on: true },
   { id: 'r3', from: '처우 협의', to: '최종 합격', tpl: 'm3', delay: 0, on: false },
 ]
 
@@ -275,13 +280,13 @@ const SEED_JOINERS = (): Joiner[] => [
 const SEED_TASKS = (): FirstTask[] => {
   const t = (joinerId: string, phase: FirstTask['phase'], title: string, period: string, evidence: string, source: string[], gap: string, support: string[], state: FirstTask['state'], extra: Partial<FirstTask> = {}): FirstTask => ({ id: uid('ft'), joinerId, phase, title, period, evidence, source, gap, support, state, ...extra })
   return [
-    t('jn-park', '30일', '가입 전환 퍼널의 사용자 이탈 원인 분석', '2주 · 11.16–11.27', '“복잡한 사용자 흐름을 빠르게 구조화하고 핵심 문제를 시각화하는 역량이 강점.”', ['포트폴리오 평가', '최종 면접'], '도메인 데이터와 기존 실험 맥락 이해', ['멘토 정하늘', 'Amplitude 권한', '기존 리서치 자료'], '확정', { duty: '가입 전환 퍼널 UX 개선', dutyKind: 'full' }),
-    t('jn-park', '30일', '그로스팀 디자인 리뷰 참여', '4주 · 매주 목요일', '협업 과정의 피드백 수용성과 논리적인 의사소통이 확인됨.', ['컬처핏 인터뷰'], '팀의 의사결정 방식 익히기', ['디자인 원칙 문서'], '제안', { low: true }),
-    t('jn-park', '60일', '가입 퍼널 개선안 설계 및 실험', '3주 · 12.01–12.18', '사용자 인터뷰와 정량 지표를 연결해 개선 우선순위를 제안한 경험이 있음.', ['포트폴리오 평가', '과제 평가'], '실험 설계와 결과 측정 경험 보완', ['데이터 분석 멘토', '실험 대시보드'], '확정', { duty: '데이터 기반 제품 실험 설계', dutyKind: 'full' }),
-    t('jn-park', '60일', '디자인 시스템 컴포넌트 개선', '2주 · 12.14–12.24', '일관된 인터페이스 원칙을 정의하고 팀에 확산한 경험을 확인함.', ['경력 기술서', '직무 인터뷰'], '현재 시스템의 기술 제약 이해', ['프론트엔드 페어', 'Storybook 권한'], '제안', { duty: '디자인 시스템 운영', dutyKind: 'partial' }),
-    t('jn-park', '90일', '핵심 활성화 지표 개선 프로젝트 리드', '4주 · 01.04–01.29', '문제 정의부터 협업 조율, 결과 검증까지 프로젝트를 주도한 경험이 강점.', ['레퍼런스 체크', '최종 면접'], '조직 간 우선순위 조율', ['PM 코칭', '실험 예산 권한'], '제안'),
-    t('jn-yun', '30일', '제품 핵심 지표 정의서 작성', '2주 · 11.18–11.30', '지표 설계와 데이터 해석 역량이 서류 평가에서 확인됨.', ['서류 평가'], '현재 데이터 구조 이해', ['데이터 카탈로그'], '제안'),
-    t('jn-jung', '30일', '기존 고객 계정 인수인계 미팅', '2주 · 11.12–11.25', '고객 관계 형성 경험이 면접에서 확인됨.', ['직무 면접'], '제품 이해', ['세일즈 플레이북'], '제안', { low: true }),
+    t('jn-park', '즉시 수행', '가입 전환 퍼널의 사용자 이탈 원인 분석', '2주 · 11.16–11.27', '“복잡한 사용자 흐름을 빠르게 구조화하고 핵심 문제를 시각화하는 역량이 강점.”', ['포트폴리오 평가', '최종 면접'], '도메인 데이터와 기존 실험 맥락 이해', ['멘토 정하늘', 'Amplitude 권한', '기존 리서치 자료'], '확정', { duty: '가입 전환 퍼널 UX 개선', dutyKind: 'full' }),
+    t('jn-park', '즉시 수행', '그로스팀 디자인 리뷰 참여', '4주 · 매주 목요일', '협업 과정의 피드백 수용성과 논리적인 의사소통이 확인됨.', ['컬처핏 인터뷰'], '팀의 의사결정 방식 익히기', ['디자인 원칙 문서'], '제안', { low: true }),
+    t('jn-park', '지도하 수행', '가입 퍼널 개선안 설계 및 실험', '3주 · 12.01–12.18', '사용자 인터뷰와 정량 지표를 연결해 개선 우선순위를 제안한 경험이 있음.', ['포트폴리오 평가', '과제 평가'], '실험 설계와 결과 측정 경험 보완', ['데이터 분석 멘토', '실험 대시보드'], '확정', { duty: '데이터 기반 제품 실험 설계', dutyKind: 'full' }),
+    t('jn-park', '지도하 수행', '디자인 시스템 컴포넌트 개선', '2주 · 12.14–12.24', '일관된 인터페이스 원칙을 정의하고 팀에 확산한 경험을 확인함.', ['경력 기술서', '직무 인터뷰'], '현재 시스템의 기술 제약 이해', ['프론트엔드 페어', 'Storybook 권한'], '제안', { duty: '디자인 시스템 운영', dutyKind: 'partial' }),
+    t('jn-park', '교육 후 수행', '핵심 활성화 지표 개선 프로젝트 리드', '4주 · 01.04–01.29', '문제 정의부터 협업 조율, 결과 검증까지 프로젝트를 주도한 경험이 강점.', ['레퍼런스 체크', '최종 면접'], '조직 간 우선순위 조율', ['PM 코칭', '실험 예산 권한'], '제안'),
+    t('jn-yun', '즉시 수행', '제품 핵심 지표 정의서 작성', '2주 · 11.18–11.30', '지표 설계와 데이터 해석 역량이 서류 평가에서 확인됨.', ['서류 평가'], '현재 데이터 구조 이해', ['데이터 카탈로그'], '제안'),
+    t('jn-jung', '즉시 수행', '기존 고객 계정 인수인계 미팅', '2주 · 11.12–11.25', '고객 관계 형성 경험이 면접에서 확인됨.', ['직무 면접'], '제품 이해', ['세일즈 플레이북'], '제안', { low: true }),
   ]
 }
 
@@ -382,21 +387,21 @@ const SEED_PERMS = [[true, true, true, false], [true, true, true, false], [true,
 
 const SEED_REC = () => ({
   consent: [{ id: 'rc1', who: '박지민', what: '입사자 개인정보 수집', at: '2026-10-20 14:32', state: '동의 완료' }, { id: 'rc2', who: '김서윤', what: '지원자 채용 자료 보관', at: '2026-11-02 09:18', state: '동의 완료' }, { id: 'rc3', who: '최유진', what: '역량 프로필 활용', at: '2026-06-12 16:40', state: '동의 완료' }],
-  view: [{ id: 'rv1', who: '김하린', what: '김서윤 · 최종 면접 평가', at: '2026-11-12 10:24', state: '상세 열람' }, { id: 'rv2', who: '정하늘', what: '박지민 · 채용 근거', at: '2026-11-12 09:51', state: '첫 업무 추천' }, { id: 'rv3', who: '한민재', what: '최유진 · 역량 프로필', at: '2026-11-11 17:20', state: '업무 배정' }],
+  view: [{ id: 'rv1', who: '김하린', what: '김서윤 · 최종 면접 평가', at: '2026-11-12 10:24', state: '상세 열람' }, { id: 'rv2', who: '정하늘', what: '박지민 · 채용 근거', at: '2026-11-12 09:51', state: '업무 배정' }, { id: 'rv3', who: '한민재', what: '최유진 · 역량 프로필', at: '2026-11-11 17:20', state: '업무 배정' }],
   del: [{ id: 'rd1', who: '이도현', what: '지원자 전체 데이터', at: '2026-11-10 13:05', state: '처리 중' }, { id: 'rd2', who: '문채원', what: '첨부 포트폴리오', at: '2026-11-08 10:42', state: '삭제 완료' }],
-  ai: [{ id: 'ra1', who: '정하늘', what: '박지민 · 첫 업무 추천', at: '2026-11-12 11:03', state: '확정' }, { id: 'ra2', who: '한민재', what: '최유진 · 담당자 추천', at: '2026-11-12 10:11', state: '확정' }, { id: 'ra3', who: '김하린', what: '김서윤 · 역량 근거', at: '2026-11-11 16:24', state: '수정 후 확정' }],
+  ai: [{ id: 'ra1', who: '정하늘', what: '박지민 · 업무 배정', at: '2026-11-12 11:03', state: '확정' }, { id: 'ra2', who: '한민재', what: '최유진 · 담당자 추천', at: '2026-11-12 10:11', state: '확정' }, { id: 'ra3', who: '김하린', what: '김서윤 · 역량 근거', at: '2026-11-11 16:24', state: '수정 후 확정' }],
 })
 
 export const SEED_STATE = (): State => ({
-  v: 4, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
+  v: 5, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
   inbox: SEED_INBOX.map((x) => ({ ...x })), sources: SEED_SOURCES.map((x) => ({ ...x })),
   site: { published: true, url: 'our-team.careers', intro: '우리는 복잡한 업무를 더 단순하고 즐겁게 만드는 팀입니다.', copyIdx: 0, copies: ['좋은 동료와 함께, 일의 다음 장을 만듭니다.', '당신의 가능성이 팀의 성장이 되는 곳.', '더 나은 일의 방식을 함께 설계해요.'] },
   joiners: SEED_JOINERS(), tasks: SEED_TASKS(), obTpls: OB_TPLS, docSettings: DOCS.map((name, i) => ({ name, required: i < 3 })),
   members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
   rec: SEED_REC(), feed: [
     { id: 'f1', text: '신유나님이 오퍼를 수락했어요. 구성원 초대를 진행해 주세요.', at: '2026-11-12 09:14', to: '지원자' },
-    { id: 'f2', text: '이준호님이 김서윤님의 테크 인터뷰 평가를 제출했어요.', at: '2026-11-12 10:24', to: '지원자' },
-    { id: 'f3', text: '정우진님의 첫 업무 계획 확정이 필요해요.', at: '2026-11-12 08:30', to: '첫 업무 추천' },
+    { id: 'f2', text: '이준호님이 김서윤님의 면접 평가를 제출했어요.', at: '2026-11-12 10:24', to: '지원자' },
+    { id: 'f3', text: '정우진님의 첫 업무 계획 확정이 필요해요.', at: '2026-11-12 08:30', to: '업무 배정' },
   ], feedRead: 0, snoozed: [], viewed: [],
 })
 
@@ -413,17 +418,17 @@ export const healthOf = (status: string) => status.includes('위험') ? '위험'
 export const activeGoalsOf = (s: State, name: string) => s.goals.filter((g) => g.owner === name && !g.status.startsWith('완료'))
 
 /* 홈 · 확인할 일 파생 */
-export type TaskKey = '평가자 지정' | '면접 일정 만들기' | '전형 단계 변경' | '첫 업무 미확정' | '원온원 미작성'
+export type TaskKey = '평가자 지정' | '면접 일정 만들기' | '전형 단계 변경' | '업무 배정 미확정' | '원온원 미작성'
 export const taskRows = (s: State, key: TaskKey): { id: string; name: string; meta: string; status: string; kind: 'cand' | 'joiner' | 'member' }[] => {
   const act = s.cands.filter((c) => c.status === 'active' && !s.snoozed.includes(key + c.id))
   const jt = (c: Cand) => jobOf(s, c.jobId)?.title ?? ''
   if (key === '평가자 지정') return act.filter((c) => c.stage !== '지원 접수' && c.stage !== '최종 합격' && c.evaluators.length === 0).map((c) => ({ id: c.id, name: c.name, meta: `${jt(c)} · ${c.stage}`, status: '평가자 미지정', kind: 'cand' as const }))
-  if (key === '면접 일정 만들기') return act.filter((c) => /인터뷰|컬처핏/.test(c.stage) && !nextInterview(s, c) && !s.interviews.some((i) => i.candId === c.id && i.stage === c.stage)).map((c) => ({ id: c.id, name: c.name, meta: `${jt(c)} · ${c.stage}`, status: '일정 조율 중', kind: 'cand' as const }))
-  if (key === '전형 단계 변경') return act.filter((c) => c.evalDone > 0 && c.evalDone >= c.evaluators.length && c.stage !== '최종 합격' && c.stage !== '처우 협의' && c.stage !== '지원 접수' && !/코딩/.test(c.stage)).map((c) => ({ id: c.id, name: c.name, meta: `${jt(c)} · ${c.stage}`, status: '평가 완료', kind: 'cand' as const }))
-  if (key === '첫 업무 미확정') return s.joiners.filter((j) => !j.completed && !s.snoozed.includes(key + j.id)).filter((j) => { const t = s.tasks.filter((x) => x.joinerId === j.id && x.state !== '제외'); return t.length === 0 || t.some((x) => x.state === '제안') }).map((j) => ({ id: j.id, name: j.name, meta: `${j.team} · ${j.role}`, status: j.start > TODAY ? `입사 ${diffDays(j.start, TODAY)}일 전` : `입사 ${diffDays(TODAY, j.start)}일차`, kind: 'joiner' as const }))
+  if (key === '면접 일정 만들기') return act.filter((c) => c.stage === '면접' && !nextInterview(s, c) && !s.interviews.some((i) => i.candId === c.id && i.stage === c.stage)).map((c) => ({ id: c.id, name: c.name, meta: `${jt(c)} · ${c.stage}`, status: '일정 조율 중', kind: 'cand' as const }))
+  if (key === '전형 단계 변경') return act.filter((c) => c.evalDone > 0 && c.evalDone >= c.evaluators.length && c.stage !== '최종 합격' && c.stage !== '처우 협의' && c.stage !== '지원 접수').map((c) => ({ id: c.id, name: c.name, meta: `${jt(c)} · ${c.stage}`, status: '평가 완료', kind: 'cand' as const }))
+  if (key === '업무 배정 미확정') return s.joiners.filter((j) => !j.completed && !s.snoozed.includes(key + j.id)).filter((j) => { const t = s.tasks.filter((x) => x.joinerId === j.id && x.state !== '제외'); return t.length === 0 || t.some((x) => x.state === '제안') }).map((j) => ({ id: j.id, name: j.name, meta: `${j.team} · ${j.role}`, status: j.start > TODAY ? `입사 ${diffDays(j.start, TODAY)}일 전` : `입사 ${diffDays(TODAY, j.start)}일차`, kind: 'joiner' as const }))
   return Object.entries(s.oneOnOnes).filter(([n, o]) => !o.note.trim() && o.next <= TODAY && !s.snoozed.includes(key + n)).concat(Object.entries(s.oneOnOnes).filter(([n, o]) => o.note.trim() === '' && o.next > TODAY && diffDays(TODAY, o.prev) >= 7 && !s.snoozed.includes(key + n))).filter(([n], i, a) => a.findIndex((x) => x[0] === n) === i).map(([n, o]) => { const m = memberOf(s, n); return { id: n, name: n, meta: `${m?.team ?? ''} · ${m?.role ?? ''}`, status: `${diffDays(TODAY, o.prev)}일 경과`, kind: 'member' as const } })
 }
-export const TASK_KEYS: TaskKey[] = ['평가자 지정', '면접 일정 만들기', '전형 단계 변경', '첫 업무 미확정', '원온원 미작성']
+export const TASK_KEYS: TaskKey[] = ['평가자 지정', '면접 일정 만들기', '전형 단계 변경', '업무 배정 미확정', '원온원 미작성']
 
 /* ───────────── 라우팅(hash) ───────────── */
 export type Route = { page: string; params: Record<string, string> }
@@ -442,10 +447,10 @@ type Ctx = {
 }
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
-const KEY = 'flow-demo-v4'
+const KEY = 'flow-demo-v5'
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 4) return p } } catch { /* ignore */ } return SEED_STATE() })
+  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 5) return p } } catch { /* ignore */ } return SEED_STATE() })
   const [route, setRoute] = useState<Route>(parseHash)
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
   const sRef = useRef(s); sRef.current = s
@@ -511,7 +516,7 @@ export const genFirstTasks = (s: State, j: Joiner): FirstTask[] => {
   const cand = j.candId ? candOf(s, j.candId) : undefined
   const duties = job?.duties?.length ? job.duties : ['팀 업무 이해와 첫 과제 수행']
   const ev = cand?.evidence.filter((e) => e.confirmed) ?? []
-  const phases: FirstTask['phase'][] = ['30일', '30일', '60일', '60일', '90일']
+  const phases: FirstTask['phase'][] = ['즉시 수행', '즉시 수행', '지도하 수행', '지도하 수행', '교육 후 수행']
   const periods = ['2주 · 11.16–11.27', '4주 · 매주 목요일', '3주 · 12.01–12.18', '2주 · 12.14–12.24', '4주 · 01.04–01.29']
   return duties.slice(0, 5).map((duty, i) => {
     const hit = ev.filter((e) => [...e.tag].some((ch) => ch.trim() && duty.includes(ch)) && e.tag.length > 1).slice(0, 2)

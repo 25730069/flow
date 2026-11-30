@@ -56,7 +56,7 @@ export function JoinersPage() {
   const [done, total] = cur ? joinerProgress(cur) : [0, 0]
   return (
     <main className="main-content onboarding-page">
-      <PageHeading title="입사자" description="입사 전 준비부터 90일 온보딩까지 한 흐름으로 관리하세요." action={<Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} /> 입사자 추가</Button>} />
+      <PageHeading title="입사자" description="입사 전 준비부터 업무 배정까지 한 흐름으로 관리하세요." action={<Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} /> 입사자 추가</Button>} />
       <div className="onboarding-tabs">{['입사 전', '온보딩 중', '완료'].map((item) => <button type="button" className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item}{item === '온보딩 중' && <span>D+1~90</span>}<span style={{ marginLeft: 4 }}>{s.joiners.filter((j) => joinerPhase(j) === item).length}</span></button>)}</div>
       <div className="joiner-layout">
         <section className="joiner-list card">
@@ -71,7 +71,7 @@ export function JoinersPage() {
           </button> })}
         </section>
         {cur && <aside className="joiner-detail card">
-          <div className="joiner-detail-head"><Avatar name={cur.name} tone={toneOf(cur.name)} /><div><strong>{cur.name}</strong><span>{cur.role} · {cur.team}</span></div><MoreMenu items={[{ label: '역량 프로필 보기', onClick: () => go('프로필', { name: cur.name }) }, { label: '첫 업무 추천', onClick: () => go('첫 업무 추천', { id: cur.id }) }, { label: '채용 약속 대조', onClick: () => go('채용 약속 대조', { id: cur.id }) }, { label: '체크리스트 항목 추가', onClick: () => { upd(cur, (x) => x.checklist.push({ id: uid('ck'), task: '새 항목', kind: 'admin', status: '대기', request: md(TODAY), due: md(addDays(TODAY, 7)), owner: x.manager })); toast('항목을 추가했어요.') } }]} /></div>
+          <div className="joiner-detail-head"><Avatar name={cur.name} tone={toneOf(cur.name)} /><div><strong>{cur.name}</strong><span>{cur.role} · {cur.team}</span></div><MoreMenu items={[{ label: '역량 프로필 보기', onClick: () => go('프로필', { name: cur.name }) }, { label: '업무 배정', onClick: () => go('업무 배정', { id: cur.id }) }, { label: '모바일 화면 보기', onClick: () => go('입사자 모바일', { id: cur.id }) }, { label: '체크리스트 항목 추가', onClick: () => { upd(cur, (x) => x.checklist.push({ id: uid('ck'), task: '새 항목', kind: 'admin', status: '대기', request: md(TODAY), due: md(addDays(TODAY, 7)), owner: x.manager })); toast('항목을 추가했어요.') } }]} /></div>
           <div className="joiner-summary">
             <div><CalendarDays size={16} /><span>입사일<strong>{ymd(cur.start)}</strong></span></div>
             <div><Clock3 size={16} /><span>온보딩 경과<strong>{dayLabel(cur)} / D+90</strong></span></div>
@@ -140,14 +140,14 @@ export function PreboardingPage() {
   )
 }
 
-/* ───────── 첫 업무 추천 ───────── */
+/* ───────── 업무 배정 (신규 입사자) ───────── */
 function EditTaskModal({ t, onClose }: { t: FirstTask; onClose: () => void }) {
   const { set, toast } = useApp()
   const [f, setF] = useState({ title: t.title, period: t.period, phase: t.phase, support: t.support.join(', ') })
   return (
-    <Modal title="첫 업무 수정" onClose={onClose} actions={<><Button onClick={onClose}>취소</Button><Button variant="primary" disabled={!f.title.trim()} onClick={() => { set((d) => { const x = d.tasks.find((y) => y.id === t.id)!; x.title = f.title; x.period = f.period; x.phase = f.phase; x.support = f.support.split(',').map((a) => a.trim()).filter(Boolean) }); toast('수정했어요.'); onClose() }}>저장</Button></>}>
+    <Modal title="업무 수정" onClose={onClose} actions={<><Button onClick={onClose}>취소</Button><Button variant="primary" disabled={!f.title.trim()} onClick={() => { set((d) => { const x = d.tasks.find((y) => y.id === t.id)!; x.title = f.title; x.period = f.period; x.phase = f.phase; x.support = f.support.split(',').map((a) => a.trim()).filter(Boolean) }); toast('수정했어요.'); onClose() }}>저장</Button></>}>
       <Field label="업무"><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} /></Field>
-      <div className="grid-two"><Field label="기간"><input value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} /></Field><Field label="단계"><Select value={f.phase} onChange={(v) => setF({ ...f, phase: v as '30일' })} options={['30일', '60일', '90일']} /></Field></div>
+      <div className="grid-two"><Field label="기간"><input value={f.period} onChange={(e) => setF({ ...f, period: e.target.value })} /></Field><Field label="배정 구분"><Select value={f.phase} onChange={(v) => setF({ ...f, phase: v as FirstTask['phase'] })} options={['즉시 수행', '지도하 수행', '교육 후 수행']} /></Field></div>
       <Field label="지원 사항 (쉼표로 구분)"><input value={f.support} onChange={(e) => setF({ ...f, support: e.target.value })} /></Field>
     </Modal>
   )
@@ -166,18 +166,18 @@ export function FirstTasksPage() {
   const excluded = all.filter((t) => t.state === '제외')
   const confirmed = tasks.filter((t) => t.state === '확정').length
   const cand = j.candId ? candOf(s, j.candId) : undefined
-  const setState = (t: FirstTask, st: FirstTask['state']) => set((d) => { d.tasks.find((x) => x.id === t.id)!.state = st; if (st === '확정') addRec(d, 'ai', user, `${j.name} · 첫 업무 추천`, '확정'); if (st === '확정' && d.tasks.filter((x) => x.joinerId === j.id && x.state === '제안').length === 0) d.feed.unshift({ id: uid('f'), text: `${j.name}님의 첫 업무가 모두 확정됐어요.`, at: nowStamp(), to: '첫 업무 추천' }) })
-  const regen = () => { set((d) => { const jj = d.joiners.find((x) => x.id === j.id)!; const gen = genFirstTasks(d, jj); d.tasks = d.tasks.filter((x) => !(x.joinerId === j.id && x.state === '제안')).concat(gen.filter((g) => !d.tasks.some((x) => x.joinerId === j.id && x.state === '확정' && x.title === g.title))); jj.generated = true }); toast('AI가 첫 업무를 다시 제안했어요.') }
+  const setState = (t: FirstTask, st: FirstTask['state']) => set((d) => { d.tasks.find((x) => x.id === t.id)!.state = st; if (st === '확정') addRec(d, 'ai', user, `${j.name} · 업무 배정`, '확정'); if (st === '확정' && d.tasks.filter((x) => x.joinerId === j.id && x.state === '제안').length === 0) d.feed.unshift({ id: uid('f'), text: `${j.name}님의 업무 배정이 모두 확정됐어요.`, at: nowStamp(), to: '업무 배정' }) })
+  const regen = () => { set((d) => { const jj = d.joiners.find((x) => x.id === j.id)!; const gen = genFirstTasks(d, jj); d.tasks = d.tasks.filter((x) => !(x.joinerId === j.id && x.state === '제안')).concat(gen.filter((g) => !d.tasks.some((x) => x.joinerId === j.id && x.state === '확정' && x.title === g.title))); jj.generated = true }); toast('AI가 업무 배정을 다시 제안했어요.') }
   return (
     <main className="main-content onboarding-page tasks-page">
-      <PageHeading title="첫 업무 추천" description={`채용에서 확인한 역량을 근거로 ${j.name}님의 30·60·90일 업무를 설계하세요.`} action={<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><JoinerPicker page="첫 업무 추천" /><div className="task-summary-count"><span>확정 <strong>{confirmed}</strong></span><i /><span>제안 <strong>{tasks.length - confirmed}</strong></span></div></div>} />
-      <div className="person-context card"><Avatar name={j.name} tone={toneOf(j.name)} /><div><strong>{j.name} · {j.role}</strong><span>입사 {dayLabel(j)} · {j.team} · 팀장 {j.manager}{!cand && ' · 직접 등록(근거 없음)'}</span></div><div className="context-flow"><span>채용 평가 {cand?.evals.length ?? 0}개</span><ArrowRight size={15} /><span>역량 근거 {cand?.evidence.filter((e) => e.confirmed).length ?? 0}개</span><ArrowRight size={15} /><strong>첫 업무 추천</strong></div></div>
+      <PageHeading title="업무 배정" description={`채용에서 확인한 역량을 근거로 ${j.name}님에게 맡길 업무를 즉시 수행 / 지도하 수행 / 교육 후 수행으로 나눠 배정하세요.`} action={<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><JoinerPicker page="업무 배정" /><div className="task-summary-count"><span>확정 <strong>{confirmed}</strong></span><i /><span>제안 <strong>{tasks.length - confirmed}</strong></span></div></div>} />
+      <div className="person-context card"><Avatar name={j.name} tone={toneOf(j.name)} /><div><strong>{j.name} · {j.role}</strong><span>입사 {dayLabel(j)} · {j.team} · 팀장 {j.manager}{!cand && ' · 직접 등록(근거 없음)'}</span></div><div className="context-flow"><span>채용 평가 {cand?.evals.length ?? 0}개</span><ArrowRight size={15} /><span>역량 근거 {cand?.evidence.filter((e) => e.confirmed).length ?? 0}개</span><ArrowRight size={15} /><strong>업무 배정</strong></div></div>
       <div className="ai-guide"><Sparkles size={16} /><span><strong>AI는 근거를 바탕으로 제안하고, 사람이 확정해요.</strong> 근거가 충분하지 않은 업무는 ‘근거 부족’으로 표시하며 추측하지 않아요.</span>
         <Button variant="secondary" disabled={!can('AI 제안 확정')} onClick={regen}><Sparkles size={13} /> 다시 생성</Button><Button variant="primary" disabled={!can('AI 제안 확정') || tasks.every((t) => t.state === '확정')} onClick={() => { set((d) => { d.tasks.filter((x) => x.joinerId === j.id && x.state === '제안').forEach((x) => { x.state = '확정' }); addRec(d, 'ai', user, `${j.name} · 첫 업무 일괄 확정`, '확정') }); toast('모두 확정했어요.') }}>모두 확정</Button></div>
       {!can('AI 제안 확정') && <div className="ai-guide" style={{ background: 'var(--warning-soft)' }}><CircleAlert size={16} /><span>현재 역할({s.role})은 AI 제안을 확정할 수 없어요. 권한이 있는 담당자에게 요청하세요.</span></div>}
       <div className="task-board">
-        {(['30일', '60일', '90일'] as const).map((phase) => <section className="task-column" key={phase}>
-          <div className="task-column-head"><span className={`phase-dot phase-${phase.replace('일', '')}`} /><div><strong>{phase}</strong><span>{phase === '30일' ? '팀과 제품 이해' : phase === '60일' ? '독립적인 실행' : '첫 성과와 확장'}</span></div><Badge>{tasks.filter((t) => t.phase === phase).length}</Badge></div>
+        {(['즉시 수행', '지도하 수행', '교육 후 수행'] as const).map((phase) => <section className="task-column" key={phase}>
+          <div className="task-column-head"><span className={`phase-dot phase-${phase === '즉시 수행' ? '30' : phase === '지도하 수행' ? '60' : '90'}`} /><div><strong>{phase}</strong><span>{phase === '즉시 수행' ? '근거가 확인돼 바로 맡길 수 있어요' : phase === '지도하 수행' ? '담당자와 함께하면 맡을 수 있어요' : '교육을 먼저 받아야 해요'}</span></div><Badge>{tasks.filter((t) => t.phase === phase).length}</Badge></div>
           {tasks.filter((t) => t.phase === phase).map((task) => <article className={`first-task-card card ${task.state === '확정' ? 'confirmed' : ''}`} key={task.id}>
             <div className="first-task-top"><Badge tone={task.state === '확정' ? 'indigo' : 'ai'}>{task.state === '확정' ? <><Check size={11} /> 확정</> : <><Sparkles size={11} /> AI 제안</>}</Badge><MoreMenu items={[{ label: '수정', onClick: () => setEdit(task) }, { label: '근거 원문 보기', onClick: () => setSrc(task) }, ...(task.state === '확정' ? [{ label: '확정 취소', onClick: () => setState(task, '제안') }] : []), { label: '제외', danger: true, onClick: () => { setState(task, '제외'); toast('제외했어요.') } }]} /></div>
             <strong className="first-task-title">{task.title}</strong><span className="first-task-period"><CalendarDays size={13} />{task.period}</span>
@@ -189,40 +189,10 @@ export function FirstTasksPage() {
           <button type="button" className="add-task-card" onClick={() => { setNt(''); setAdd(phase) }}><Plus size={15} /> 업무 직접 추가</button>
         </section>)}
       </div>
-      <div style={{ display: 'flex', gap: 8, marginTop: 16 }}><Button variant="secondary" onClick={() => go('채용 약속 대조', { id: j.id })}>채용 약속 대조 보기 <ChevronRight size={14} /></Button></div>
-      {excluded.length > 0 && <section className="card" style={{ marginTop: 16, padding: 16 }}><strong style={{ fontSize: 14 }}>제외한 제안</strong>{excluded.map((t) => <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border)' }}><span style={{ color: 'var(--text-muted)' }}>{t.title}</span><Button variant="secondary" onClick={() => setState(t, '제안')}>복구</Button></div>)}</section>}
+            {excluded.length > 0 && <section className="card" style={{ marginTop: 16, padding: 16 }}><strong style={{ fontSize: 14 }}>제외한 제안</strong>{excluded.map((t) => <div key={t.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 0', borderBottom: '1px solid var(--border)' }}><span style={{ color: 'var(--text-muted)' }}>{t.title}</span><Button variant="secondary" onClick={() => setState(t, '제안')}>복구</Button></div>)}</section>}
       {edit && <EditTaskModal t={edit} onClose={() => setEdit(null)} />}
       {src && <Drawer title="근거 원문" badge={<Badge tone="ai">AI 제안 근거</Badge>} onClose={() => setSrc(null)}><div className="source-original"><span>{src.source.join(' · ')}</span><p>{src.evidence}</p><small>{cand?.name ?? j.name} · 채용 기록</small></div><div className="privacy-note"><span>이 근거는 평가 점수가 아니라 확정된 역량 근거만 사용해요.</span></div></Drawer>}
-      {add && <Modal title={`${add} 업무 직접 추가`} onClose={() => setAdd(null)} actions={<><Button onClick={() => setAdd(null)}>취소</Button><Button variant="primary" disabled={!nt.trim()} onClick={() => { set((d) => { d.tasks.push({ id: uid('ft'), joinerId: j.id, phase: add as '30일', title: nt, period: '2주', evidence: '담당자가 직접 추가한 업무예요.', source: ['담당자 입력'], gap: '-', support: [`멘토 ${j.manager}`], state: '확정', manual: true }) }); toast('추가했어요.'); setAdd(null) }}>추가</Button></>}><Field label="업무"><input value={nt} onChange={(e) => setNt(e.target.value)} /></Field></Modal>}
-    </main>
-  )
-}
-
-/* ───────── 채용 약속 대조 ───────── */
-export function PromisePage() {
-  const { s, set, toast, go } = useApp()
-  const { j } = useJoiner()
-  if (!j) return <main className="main-content onboarding-page"><Empty title="입사자가 없어요" /></main>
-  const job = j.jobId ? jobOf(s, j.jobId) : undefined
-  const tasks = s.tasks.filter((t) => t.joinerId === j.id && t.state !== '제외')
-  const rows = (job?.duties ?? []).map((d) => {
-    const hit = tasks.filter((t) => t.duty === d || t.title === d)
-    const state = hit.some((t) => t.state === '확정') ? (hit.some((t) => t.dutyKind === 'partial') ? '부분 반영' : '반영') : hit.length ? '검토 중' : '미반영'
-    return { d, hit, state }
-  })
-  const label = (st: string) => st === '반영' ? '일치' : st === '부분 반영' ? '일부 다름' : st === '검토 중' ? '검토 중' : '배정 안 됨'
-  const tone = (st: string) => st === '반영' ? 'match' : st === '미반영' ? 'missing' : 'partial'
-  const miss = rows.filter((r) => r.state === '미반영').length
-  return (
-    <main className="main-content onboarding-page">
-      <PageHeading title="채용 약속 대조" description="채용 때 안내한 업무와 실제 배정 계획이 일치하는지 확인하세요." action={<div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><JoinerPicker page="채용 약속 대조" /></div>} />
-      {!job ? <section className="card" style={{ padding: 30 }}><Empty title="연결된 공고가 없어요" text="직접 등록한 입사자는 공고에서 약속한 업무가 없어요." /></section> : <>
-        <div className="promise-summary card"><div className="promise-icon"><Link2 size={20} /></div><div><strong>안내한 업무 {rows.length}개 중 {miss}개가 아직 배정되지 않았어요</strong><span>{j.name}님의 기대와 실제 역할이 어긋나지 않도록 90일 계획에 반영해 주세요.</span></div><div className="promise-statuses"><Badge tone="indigo">일치 {rows.filter((r) => r.state === '반영').length}</Badge><Badge tone="warning">일부 다름·검토 {rows.filter((r) => r.state === '부분 반영' || r.state === '검토 중').length}</Badge><Badge tone="danger">배정 안 됨 {miss}</Badge></div></div>
-        <section className="promise-table card">
-          <div className="promise-table-head"><span>채용 때 안내한 업무</span><span>현재 배정된 업무</span><span>상태</span><span /></div>
-          {rows.map((r) => <div className="promise-row" key={r.d}><div><strong>{r.d}</strong><span><FileText size={12} /> 출처: 채용 공고 · {job.title}</span></div><div><strong>{r.hit.length ? r.hit.map((t) => `${t.title} (${t.phase})`).join(', ') : '배정된 업무 없음'}</strong><span>{r.state === '미반영' ? '90일 계획에서 연결된 업무를 찾지 못했어요.' : '첫 업무 계획에 연결됨'}</span></div><span className={`promise-state ${tone(r.state)}`}>{label(r.state)}</span>
-            <div>{r.state === '미반영' && <Button variant="primary" onClick={() => { set((d) => { d.tasks.push({ id: uid('ft'), joinerId: j.id, phase: '60일', title: r.d, period: '2주', evidence: '채용 공고에서 약속한 업무예요.', source: ['채용 공고'], gap: '-', support: [`멘토 ${j.manager}`], state: '제안', duty: r.d, dutyKind: 'full' }) }); toast('첫 업무 제안에 추가했어요.') }}><Plus size={13} /> 계획에 추가</Button>}{r.state === '검토 중' && <Button variant="secondary" onClick={() => go('첫 업무 추천', { id: j.id })}>확정하러 가기</Button>}</div></div>)}
-        </section></>}
+      {add && <Modal title={`${add} 업무 직접 추가`} onClose={() => setAdd(null)} actions={<><Button onClick={() => setAdd(null)}>취소</Button><Button variant="primary" disabled={!nt.trim()} onClick={() => { set((d) => { d.tasks.push({ id: uid('ft'), joinerId: j.id, phase: add as FirstTask['phase'], title: nt, period: '2주', evidence: '담당자가 직접 추가한 업무예요.', source: ['담당자 입력'], gap: '-', support: [`멘토 ${j.manager}`], state: '확정', manual: true }) }); toast('추가했어요.'); setAdd(null) }}>추가</Button></>}><Field label="업무"><input value={nt} onChange={(e) => setNt(e.target.value)} /></Field></Modal>}
     </main>
   )
 }
@@ -263,8 +233,7 @@ export function JoinerMobile() {
 
 export default function OnboardPage({ page }: { page: string }) {
   if (page === '입사 전 준비') return <PreboardingPage />
-  if (page === '첫 업무 추천') return <FirstTasksPage />
-  if (page === '채용 약속 대조') return <PromisePage />
+  if (page === '업무 배정') return <FirstTasksPage />
   if (page === '입사자 모바일') return <JoinerMobile />
   return <JoinersPage />
 }

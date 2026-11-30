@@ -3,18 +3,20 @@ import logoIcon from './assets/logo-symbol.svg'
 import { ArrowLeft, ArrowRight, Bold, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, Clock3, Copy, Download, ExternalLink, FileText, GripVertical, Italic, Link2, List, Mail, MapPin, MessageSquareText, Plus, Send, Smartphone, Sparkles, UserCheck, UserPlus, X } from 'lucide-react'
 import { Avatar, Badge, Button, Checkbox, Empty, Field, FilterMenu, Modal, MoreMenu, Select, TagInput, fmtWon, toneOf } from './ui'
 import { Chip, Notice } from './kit'
-import { STAGES, TODAY, addActivity, addDays, aiQuestions, candOf, candScore, dow, download, familyOf, jobOf, md, mdw, nextInterview, nowStamp, resumeLines, rubricLabels, uid, useApp, weekStart, ymd, type Cand, type FileKind, type Interview, type Job, type Offer, type State } from './store'
+import { rankByJob } from './fit'
+import { ROUNDS, STAGES, TODAY, addActivity, addDays, aiQuestions, candOf, candScore, dow, download, familyOf, jobOf, md, mdw, nextInterview, nowStamp, resumeLines, rubricLabels, uid, useApp, weekStart, ymd, type Cand, type FileKind, type Interview, type Job, type Offer, type State } from './store'
 import { TEAM_LEAD, addInterview, addToPool, convertToJoiner, endCand, moveCand, nextStage, restoreCand, submitEval } from './actions'
 
 export const INTERVIEWERS = ['이준호', '정하늘', '한민재', '박다은', '김하린', '서지원', '강도윤']
-const INTERVIEW_STAGES = ['서류 평가', '온라인 코딩 테스트', '테크 인터뷰', '피어 인터뷰', '컬처핏', '처우 협의']
+const INTERVIEW_STAGES = ['서류 평가', '면접', '처우 협의']
 /* ───────── 공용 모달 ───────── */
 export function InterviewModal({ onClose, candId, existing }: { onClose: () => void; candId?: string; existing?: Interview }) {
   const { s, set, toast } = useApp()
   const cands = s.cands.filter((c) => c.status === 'active' && c.stage !== '지원 접수')
   const [cid, setCid] = useState(existing?.candId ?? candId ?? cands[0]?.id ?? '')
   const cand = candOf(s, cid)
-  const [stage, setStage] = useState(existing?.stage ?? (cand && INTERVIEW_STAGES.includes(cand.stage) ? cand.stage : '테크 인터뷰'))
+  const [stage, setStage] = useState(existing?.stage ?? (cand && INTERVIEW_STAGES.includes(cand.stage) ? cand.stage : '면접'))
+  const [round, setRound] = useState(existing?.round ?? '1차 면접')
   const [date, setDate] = useState(existing?.date ?? addDays(TODAY, 1))
   const [time, setTime] = useState(existing?.time ?? '14:00')
   const [dur, setDur] = useState(String(existing?.dur ?? 60))
@@ -26,12 +28,13 @@ export function InterviewModal({ onClose, candId, existing }: { onClose: () => v
   return (
     <Modal title={existing ? '면접 일정 수정' : '면접 일정 만들기'} subtitle="후보자에게 확정 메일이 발송돼요" onClose={onClose}
       actions={<><Button onClick={onClose}>취소</Button><Button variant="primary" disabled={!valid} onClick={() => {
-        set((d) => { if (existing) { const i = d.interviews.find((x) => x.id === existing.id)!; Object.assign(i, { stage, date, time, dur: +dur, interviewers: who, location: loc }) } else addInterview(d, { candId: cid, stage, date, time, dur: +dur, interviewers: who, location: loc }) })
+        set((d) => { if (existing) { const i = d.interviews.find((x) => x.id === existing.id)!; Object.assign(i, { stage, round: stage === '면접' ? round : undefined, date, time, dur: +dur, interviewers: who, location: loc }) } else addInterview(d, { candId: cid, stage, round: stage === '면접' ? round : undefined, date, time, dur: +dur, interviewers: who, location: loc }) })
         toast(existing ? '일정을 수정했어요.' : '면접 일정을 만들었어요.'); onClose()
       }}>{existing ? '저장' : '일정 확정'}</Button></>}>
       <div className="grid-two">
         <Field label="후보자" required><Select value={cid} onChange={setCid} options={cands.map((c) => ({ value: c.id, label: `${c.name} · ${jobOf(s, c.jobId)?.title}` }))} /></Field>
         <Field label="전형 단계"><Select value={stage} onChange={setStage} options={INTERVIEW_STAGES} /></Field>
+        {stage === '면접' && <Field label="면접 회차"><Select value={round} onChange={setRound} options={ROUNDS} /></Field>}
         <Field label="날짜" required><input type="date" value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         <Field label="시작 시간" required><input type="time" value={time} onChange={(e) => setTime(e.target.value)} /></Field>
         <Field label="진행 시간"><Select value={dur} onChange={setDur} options={[{ value: '30', label: '30분' }, { value: '60', label: '60분' }, { value: '90', label: '90분' }]} /></Field>
@@ -126,7 +129,7 @@ function Score({ value }: { value: number | null }) {
   const v = value == null ? '-' : value.toFixed(1)
   return <span className="score-cell"><strong>{v}</strong>{value != null && <span className="score-meter">{[1, 2, 3, 4, 5].map((i) => <i className={i <= Math.round(value) ? 'filled' : ''} key={i} />)}</span>}</span>
 }
-const isIv = (stage: string) => /인터뷰|컬처핏/.test(stage)
+const isIv = (stage: string) => stage === '면접'
 const hasIv = (s: State, c: Cand) => s.interviews.some((i) => i.candId === c.id && i.stage === c.stage && !i.done)
 type Act = { label: string; run: 'eval' | 'move' | 'iv' | 'detail' | 'offer' | 'invite' }
 function nextAction(s: State, c: Cand): Act {
@@ -181,10 +184,14 @@ export function CandidatesList() {
   const [focus, setFocus] = useState<number | null>(null)
   const [endFilter, setEndFilter] = useState('전체')
   const [poolSel, setPoolSel] = useState('')
+  const [showRank, setShowRank] = useState(true)
   const jobId = route.params.job ?? ''
   const base = s.cands.filter((c) => !c.deleted && (!jobId || c.jobId === jobId))
   const active = base.filter((c) => c.status === 'active')
   const rows = active.filter((c) => (!owner || c.evaluators.includes(owner)) && (!stage || c.stage === stage) && (!jobTitle || jobOf(s, c.jobId)?.title === jobTitle) && (focus === null || CHECKS[focus].test(s, c)))
+  const rankMap = jobId && showRank ? rankByJob(s, jobId) : {}
+  const selC = rows.filter((c) => sel.includes(c.id))
+  const canCompare = selC.length >= 2 && selC.length <= 4 && new Set(selC.map((c) => c.jobId)).size === 1
   const counts = CHECKS.map((ch) => active.filter((c) => ch.test(s, c)).length)
   const ids = (v: string[]) => v.length ? v : sel
   const run = (c: Cand, a: Act) => {
@@ -211,7 +218,7 @@ export function CandidatesList() {
       </div>
       {tab === '전형 진행 중' ? <div className="pipeline-layout">
         <div className="pipeline-main">
-          <div className="chip-toolbar"><FilterMenu label="담당자" value={owner} onChange={setOwner} options={[...new Set(active.flatMap((c) => c.evaluators))]} /><FilterMenu label="전형 단계" value={stage} onChange={setStage} options={STAGES} /><FilterMenu label="직무" value={jobTitle} onChange={setJobTitle} options={[...new Set(active.map((c) => jobOf(s, c.jobId)?.title ?? ''))]} />{(owner || stage || jobTitle || focus !== null) && <button type="button" className="add-filter" onClick={() => { setOwner(''); setStage(''); setJobTitle(''); setFocus(null) }}><X size={13} /> 필터 초기화</button>}<span>총 {rows.length}명</span></div>
+          <div className="chip-toolbar"><FilterMenu label="담당자" value={owner} onChange={setOwner} options={[...new Set(active.flatMap((c) => c.evaluators))]} /><FilterMenu label="전형 단계" value={stage} onChange={setStage} options={STAGES} /><FilterMenu label="직무" value={jobTitle} onChange={setJobTitle} options={[...new Set(active.map((c) => jobOf(s, c.jobId)?.title ?? ''))]} />{(owner || stage || jobTitle || focus !== null) && <button type="button" className="add-filter" onClick={() => { setOwner(''); setStage(''); setJobTitle(''); setFocus(null) }}><X size={13} /> 필터 초기화</button>}<span>총 {rows.length}명</span>{jobId && <button type="button" className="add-filter" onClick={() => setShowRank(!showRank)}><Sparkles size={13} /> 추천 순서 {showRank ? '끄기' : '보기'}</button>}</div>
           {view === '목록' ? <div className="full-stage-list">{rows.length === 0 && <div className="card"><Empty title="조건에 맞는 지원자가 없어요" /></div>}{STAGES.map((st) => {
             const items = rows.filter((c) => c.stage === st); if (!items.length) return null
             const isOpen = open.includes(st)
@@ -220,7 +227,7 @@ export function CandidatesList() {
                 {items.map((c) => { const iv = nextInterview(s, c); const a = nextAction(s, c); return (
                   <div role="button" tabIndex={0} className="advanced-candidate-row" onClick={() => go('지원자', { id: c.id })} key={c.id}>
                     <span className={`fake-checkbox ${sel.includes(c.id) ? 'checked' : ''}`} role="checkbox" aria-checked={sel.includes(c.id)} onClick={(e) => { e.stopPropagation(); toggleSel(c.id) }}>{sel.includes(c.id) && <Check size={12} />}</span>
-                    <span className="candidate-person"><Avatar name={c.name} tone={toneOf(c.name)} /><strong>{c.name}</strong>{c.source && <Badge tone="neutral">{c.source === '자사 홈페이지 채용' ? '자사' : c.source === '채용 사이트' ? '사이트' : '직접'}</Badge>}{c.late && <Badge tone="warning">마감 후</Badge>}</span>
+                    <span className="candidate-person"><Avatar name={c.name} tone={toneOf(c.name)} /><strong>{c.name}</strong>{rankMap[c.id] && <Badge tone="indigo">추천 {rankMap[c.id]}순위</Badge>}{c.source && <Badge tone="neutral">{c.source === '자사 홈페이지 채용' ? '자사' : c.source === '채용 사이트' ? '사이트' : '직접'}</Badge>}{c.late && <Badge tone="warning">마감 후</Badge>}</span>
                     <span>{jobOf(s, c.jobId)?.title}</span>
                     <Score value={candScore(c)} />
                     <span>{c.evalDone}/{c.evaluators.length}</span>
@@ -254,7 +261,7 @@ export function CandidatesList() {
             <Button variant="primary" onClick={() => { set((d) => { const c = candOf(d, curPool.id)!; restoreCand(d, c.id); c.jobId = sugJob.id; c.stage = '지원 접수'; c.evals = []; c.evalDone = 0; addActivity(c, '재연락', `${sugJob.title} 공고에 인재풀에서 추가했어요.`) }); toast(`${curPool.name}님을 ${sugJob.title} 공고에 추가했어요.`); setTab('전형 진행 중') }}>이 공고에 추가</Button></aside>}
         </div>
       )}
-      {sel.length > 0 && tab === '전형 진행 중' && <div className="bulk-bar recruitment-bulk"><span><strong>{sel.length}명</strong> 선택됨</span><div><Button variant="ghost" onClick={() => { setOne([]); setModal('eval') }}>평가자 지정</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('move') }}>전형 단계 변경</Button><Button variant="ghost" onClick={() => go('메일', { cand: sel[0] })}>메일 쓰기</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('end') }}>전형 종료</Button><Button variant="secondary" onClick={exportCsv}><Download size={14} /> 엑셀 다운로드</Button></div></div>}
+      {sel.length > 0 && tab === '전형 진행 중' && <div className="bulk-bar recruitment-bulk"><span><strong>{sel.length}명</strong> 선택됨</span><div><Button variant="ghost" onClick={() => { setOne([]); setModal('eval') }}>평가자 지정</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('move') }}>전형 단계 변경</Button><Button variant="primary" onClick={() => canCompare ? go('지원자 비교', { ids: sel.join(',') }) : toast('같은 공고의 지원자를 2~4명 선택해 주세요.')}><Sparkles size={14} /> 비교하기</Button><Button variant="ghost" onClick={() => go('메일', { cand: sel[0] })}>메일 쓰기</Button><Button variant="ghost" onClick={() => { setOne([]); setModal('end') }}>전형 종료</Button><Button variant="secondary" onClick={exportCsv}><Download size={14} /> 엑셀 다운로드</Button></div></div>}
       {drag && (() => { const c = candOf(s, drag.id)!; return <div className="confirm-overlay"><div className="confirm-modal card"><div className="confirm-alert"><Mail size={22} /></div><strong>전형 단계를 변경할까요?</strong><p>{c.name}님을 ‘{drag.to}’ 단계로 이동하고 안내 메일을 보낼 수 있어요.</p><div className="stage-change-summary"><span>{c.stage}</span><ArrowRight size={16} /><strong>{drag.to}</strong></div><label className="confirm-check" onClick={() => setMail(!mail)} style={{ cursor: 'pointer' }}><span className={`fake-checkbox ${mail ? 'checked' : ''}`}>{mail && <Check size={12} />}</span>단계 변경 안내 메일 보내기</label><div><Button variant="secondary" onClick={() => setDrag(null)}>취소</Button><Button variant="primary" onClick={() => { set((d) => { moveCand(d, drag.id, drag.to); if (mail) addActivity(candOf(d, drag.id)!, '메일', `${drag.to} 단계 안내 메일을 보냈어요.`) }); toast(`${c.name}님을 ${drag.to} 단계로 옮겼어요.`); setDrag(null) }}>{mail ? '변경하고 메일 보내기' : '변경'}</Button></div></div></div> })()}
       {modal === 'add' && <AddCandModal jobId={jobId} onClose={() => setModal(null)} />}
       {modal === 'eval' && <EvaluatorModal ids={ids(one)} onClose={() => { setModal(null); setSel([]); setOne([]) }} />}
@@ -344,7 +351,7 @@ export function CandidateDetail({ id }: { id: string }) {
               {qs.length > 0 && <div className="summary-capability"><div><strong>추가된 면접 질문</strong></div>{qs.map((q) => <p key={q}>• {q}</p>)}</div>}</div>}
             {tab === '면접' && <div className="candidate-activity"><div className="detail-card-title"><div><strong>면접 일정</strong><span>{ivs.length}건</span></div>{active && <Button variant="secondary" onClick={() => setModal('iv')}><Plus size={14} /> 일정 추가</Button>}</div>
               {ivs.length === 0 && <Empty title="예정된 면접이 없어요" />}
-              {ivs.map((i) => <div key={i.id}><span className="activity-dot" /><small>{mdw(i.date)} {i.time} · {i.dur}분</small><strong>{i.stage}{i.done && ' (완료)'}</strong><p>{i.interviewers.join(', ')} · {i.location}</p>{!i.done && <Button variant="secondary" onClick={() => { set((d) => { d.interviews.find((x) => x.id === i.id)!.done = true; addActivity(candOf(d, c.id)!, '면접', `${i.stage} 면접을 완료 처리했어요.`) }); toast('완료 처리했어요. 평가를 작성해 주세요.') }}>완료 처리</Button>}</div>)}</div>}
+              {ivs.map((i) => <div key={i.id}><span className="activity-dot" /><small>{mdw(i.date)} {i.time} · {i.dur}분</small><strong>{i.round ?? i.stage}{i.done && ' (완료)'}</strong><p>{i.interviewers.join(', ')} · {i.location}</p>{!i.done && <Button variant="secondary" onClick={() => { set((d) => { d.interviews.find((x) => x.id === i.id)!.done = true; addActivity(candOf(d, c.id)!, '면접', `${i.stage} 면접을 완료 처리했어요.`) }); toast('완료 처리했어요. 평가를 작성해 주세요.') }}>완료 처리</Button>}</div>)}</div>}
             {tab === '활동 기록' && <div className="candidate-activity">
               <div className="mail-compose-row"><span>메모</span><input value={memo} placeholder="팀원에게 공유할 메모를 남겨요" onChange={(e) => setMemo(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && memo.trim()) { set((d) => { const cc = candOf(d, c.id)!; addActivity(cc, '메모', `${user}: ${memo.trim()}`); cc.memo += 1 }); setMemo(''); toast('메모를 남겼어요.') } }} /><Button variant="secondary" disabled={!memo.trim()} onClick={() => { set((d) => { const cc = candOf(d, c.id)!; addActivity(cc, '메모', `${user}: ${memo.trim()}`); cc.memo += 1 }); setMemo(''); toast('메모를 남겼어요.') }}>남기기</Button></div>
               {c.activity.map((a, i) => <div key={i}><span className="activity-dot" /><small>{a.at}</small><strong>{a.type}</strong><p>{a.text}</p></div>)}</div>}
@@ -426,7 +433,7 @@ function OfferFlow({ c, job, onBack }: { c: Cand; job: Job; onBack: () => void }
     <main className="main-content recruitment-page offer-page"><button type="button" className="back-link" onClick={onBack}><ArrowLeft size={16} /> 지원자 파이프라인</button>
       <Header title="오퍼 및 입사 전환" description={`${c.name} · ${job.title} — 처우 협의부터 구성원 초대와 채용 정보 이관까지 이어서 진행하세요.`} action={<Button variant="secondary" onClick={() => setMobile(true)}><Smartphone size={14} /> 후보자 모바일</Button>} />
       <div className="offer-tabs">{['오퍼 작성', '오퍼 상태'].map((item) => <button type="button" className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item}</button>)}</div>
-      {c.converted && <div className="conversion-success"><CheckCircle2 size={18} /><span><strong>{c.name}님을 구성원으로 초대했어요.</strong>온보딩 › 입사자에 ‘입사 전’ 상태로 추가되고 첫 업무 추천이 생성됐어요.</span><Button variant="secondary" onClick={() => go('입사자', { id: c.converted! })}>입사자 보기</Button></div>}
+      {c.converted && <div className="conversion-success"><CheckCircle2 size={18} /><span><strong>{c.name}님을 구성원으로 초대했어요.</strong>온보딩 › 입사자에 ‘입사 전’ 상태로 추가되고 업무 배정이 생성됐어요.</span><Button variant="secondary" onClick={() => go('입사자', { id: c.converted! })}>입사자 보기</Button></div>}
       {tab === '오퍼 작성' ? <div className="offer-layout"><section className="card offer-form"><div className="wizard-section-title"><strong>오퍼 기본 정보</strong><span>내부 승인 후 후보자에게 발송됩니다.</span></div>
         <div className="form-grid"><label><span>연봉</span><div className="input-suffix"><input value={(+f.salary || 0).toLocaleString()} onChange={(e) => setF({ ...f, salary: e.target.value.replace(/\D/g, '') })} /><span>원</span></div></label><label><span>입사 예정일</span><div className="input-with-icon"><CalendarDays size={14} /><input type="date" value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></div></label><label><span>직급</span><Select value={f.level} onChange={(v) => setF({ ...f, level: v })} options={['Junior', 'Middle', 'Senior', 'Lead']} /></label><label><span>수습 여부</span><Select value={f.probation} onChange={(v) => setF({ ...f, probation: v })} options={['3개월 적용', '해당 없음']} /></label></div>
         <div className="offer-editor"><div className="format-toolbar"><button type="button" onClick={() => document.execCommand('bold')}><Bold size={15} /></button><button type="button" onClick={() => document.execCommand('italic')}><Italic size={15} /></button><button type="button" onClick={() => document.execCommand('insertUnorderedList')}><List size={15} /></button><i />{['#후보자', '#연봉', '#입사일', '#직급'].map((item) => <button type="button" className="variable-chip" key={item} onClick={() => setF({ ...f, letter: f.letter + ' ' + item })}>{item}</button>)}</div>
@@ -501,7 +508,7 @@ function ScheduleModal({ candId, onClose, onMobile }: { candId?: string; onClose
     <div className="modal-slots">{slots.map((sl, index) => <button type="button" className={slot === index ? 'selected' : ''} onClick={() => setSlot(index)} key={sl.date + sl.time}><span className="radio-dot" /><CalendarDays size={16} /><strong>{mdw(sl.date)} · {sl.time}</strong><Badge>{index === 0 ? '가장 빠른 일정' : '모두 가능'}</Badge></button>)}</div>
     <button type="button" className="candidate-link-option" onClick={() => { if (!cid) return; onClose(); onMobile(cid) }}><Mail size={16} /><span><strong>후보자에게 선택 링크 보내기</strong><small>후보자가 가능한 시간 중 직접 선택해요. (후보자 모바일 화면으로 이동)</small></span><ChevronRight size={15} /></button>
     <button type="button" className="candidate-link-option" onClick={() => setManual(true)}><CalendarDays size={16} /><span><strong>직접 입력하기</strong><small>날짜·시간·면접관을 직접 지정해요.</small></span><ChevronRight size={15} /></button>
-    <div className="schedule-modal-actions"><Button variant="secondary" onClick={onClose}>취소</Button><Button variant="primary" disabled={!c || !slots[slot]} onClick={() => { const sl = slots[slot]; set((d) => addInterview(d, { candId: cid, stage: c!.stage, date: sl.date, time: sl.time, dur: 60, interviewers: who, location: 'Google Meet' })); toast('면접 일정을 확정했어요. 후보자에게 안내 메일이 발송돼요.'); onClose() }}>선택한 시간 확정</Button></div></div></div>
+    <div className="schedule-modal-actions"><Button variant="secondary" onClick={onClose}>취소</Button><Button variant="primary" disabled={!c || !slots[slot]} onClick={() => { const sl = slots[slot]; set((d) => addInterview(d, { candId: cid, stage: c!.stage, round: c!.stage === '면접' ? '1차 면접' : undefined, date: sl.date, time: sl.time, dur: 60, interviewers: who, location: 'Google Meet' })); toast('면접 일정을 확정했어요. 후보자에게 안내 메일이 발송돼요.'); onClose() }}>선택한 시간 확정</Button></div></div></div>
 }
 
 function CandidateScheduleMobile({ candId, onBack }: { candId: string; onBack: () => void }) {
@@ -516,12 +523,12 @@ function CandidateScheduleMobile({ candId, onBack }: { candId: string; onBack: (
     <main className="main-content recruitment-page mobile-schedule-showcase"><Header title="후보자 일정 선택" description="후보자가 모바일에서 가능한 시간을 고르고 확정 안내를 받는 화면입니다." action={<Button variant="secondary" onClick={onBack}>캘린더로 돌아가기</Button>} />
       <div className="candidate-phone">{!confirmed ? <><div className="candidate-mobile-head"><div className="brand-mark"><img src={logoIcon} alt="" /></div><Badge>{c.stage}</Badge></div><div className="candidate-mobile-body"><span>안녕하세요, {c.name}님</span><strong>가능한 면접 시간을 선택해 주세요</strong><p>참석자 모두가 가능한 시간입니다. 한 시간을 선택하면 바로 확정돼요.</p>
         <div className="mobile-slot-list">{slots.map((item, index) => <button type="button" className={selected === index ? 'selected' : ''} onClick={() => setSelected(index)} key={item.date + item.time}><span className="radio-dot" /><CalendarDays size={17} /><strong>{mdw(item.date)} · {item.time}</strong><small>60분 · Google Meet</small></button>)}</div>
-        <Button variant="primary" disabled={!sl} onClick={() => { set((d) => addInterview(d, { candId, stage: c.stage, date: sl.date, time: sl.time, dur: 60, interviewers: who, location: 'Google Meet' })); setConfirmed(true) }}>이 시간으로 확정</Button></div></>
+        <Button variant="primary" disabled={!sl} onClick={() => { set((d) => addInterview(d, { candId, stage: c.stage, round: c.stage === '면접' ? '1차 면접' : undefined, date: sl.date, time: sl.time, dur: 60, interviewers: who, location: 'Google Meet' })); setConfirmed(true) }}>이 시간으로 확정</Button></div></>
         : <div className="mobile-confirmed"><div className="confirmed-check"><Check size={24} /></div><span>면접 일정이 확정됐어요</span><strong>{mdw(sl.date)}<br />{sl.time} · 60분</strong><div><span><MapPin size={16} /><strong>진행 장소</strong><small>Google Meet · 온라인</small></span><span><Link2 size={16} /><strong>화상 링크</strong><small>meet.google.com/tfa-{c.id.slice(-6)}</small></span><span><ClipboardCheck size={16} /><strong>준비물</strong><small>노트북, 포트폴리오 설명 자료</small></span></div><Button variant="secondary" onClick={() => toast('캘린더에 추가했어요. (데모)')}>캘린더에 추가</Button></div>}</div></main>
   )
 }
 
-const EVT_TONE = (stage: string) => stage === '서류 평가' ? 'screening' : /테크|코딩/.test(stage) ? 'tech' : stage === '피어 인터뷰' ? 'peer' : 'culture'
+const EVT_TONE = (stage: string) => stage === '서류 평가' ? 'screening' : /코딩/.test(stage) ? 'tech' : /1차/.test(stage) ? 'tech' : /2차/.test(stage) ? 'peer' : 'culture'
 export function InterviewSchedule() {
   const { s, set, toast, go } = useApp()
   const [start, setStart] = useState(weekStart(TODAY))
@@ -548,8 +555,8 @@ export function InterviewSchedule() {
       <div className="interview-filterbar card"><button type="button" aria-label="이전 주" onClick={() => setStart(addDays(start, -7))}><ChevronLeft size={15} /></button><strong>{start.slice(0, 4)}년 {+start.slice(5, 7)}월 {+start.slice(8)}일–{+days[4].slice(8)}일</strong><button type="button" aria-label="다음 주" onClick={() => setStart(addDays(start, 7))}><ChevronRight size={15} /></button><button type="button" onClick={() => setStart(weekStart(TODAY))} style={{ fontSize: 12 }}>이번 주</button><span />
         <FilterMenu label="면접관" value={who} onChange={setWho} options={['이준호', '정하늘', '한민재', '박다은', '김하린']} /><Badge tone="indigo">캘린더 연동됨</Badge></div>
       <div className="interview-layout"><section className="week-calendar card"><div className="week-head"><span>시간</span>{days.map((day) => <strong className={day === TODAY ? 'today' : ''} key={day}>{md(day)} {dow(day)}{day === TODAY && <Badge>오늘</Badge>}</strong>)}</div>
-        <div className="week-body"><div className="time-axis">{hours.map((t) => <span key={t}>{t}</span>)}</div>{days.map((day) => <div className="day-column" key={day}>{week.filter((i) => i.date === day).map((i) => { const p = pos(i); return <button type="button" key={i.id} className={`interview-event ${EVT_TONE(i.stage)}`} style={{ top: p.top, height: p.height, opacity: i.done ? .55 : 1, outline: cur?.id === i.id ? '2px solid var(--primary)' : undefined }} onClick={() => setSel(i.id)} onDoubleClick={() => setEdit(i)}><strong>{candOf(s, i.candId)?.name} · {i.stage.replace(' 인터뷰', '').replace('온라인 ', '')}</strong><span>{i.time} · {i.dur}분</span><small>면접관 {i.interviewers.length}명</small></button> })}</div>)}</div>
-        <div className="calendar-legend"><span className="screening">서류 평가</span><span className="tech">테크 인터뷰</span><span className="peer">피어 인터뷰</span><span className="culture">컬처핏</span></div></section>
+        <div className="week-body"><div className="time-axis">{hours.map((t) => <span key={t}>{t}</span>)}</div>{days.map((day) => <div className="day-column" key={day}>{week.filter((i) => i.date === day).map((i) => { const p = pos(i); return <button type="button" key={i.id} className={`interview-event ${EVT_TONE(i.round ?? i.stage)}`} style={{ top: p.top, height: p.height, opacity: i.done ? .55 : 1, outline: cur?.id === i.id ? '2px solid var(--primary)' : undefined }} onClick={() => setSel(i.id)} onDoubleClick={() => setEdit(i)}><strong>{candOf(s, i.candId)?.name} · {i.stage.replace(' 인터뷰', '').replace('온라인 ', '')}</strong><span>{i.time} · {i.dur}분</span><small>면접관 {i.interviewers.length}명</small></button> })}</div>)}</div>
+        <div className="calendar-legend"><span className="screening">서류 평가</span><span className="tech">코딩·1차 면접</span><span className="peer">2차 면접</span><span className="culture">최종 면접</span></div></section>
         <aside className="interview-guide card">{cur && cc && cj ? <><div className="guide-head"><Badge tone="ai"><Sparkles size={11} /> AI 제안</Badge><strong>{cc.name} 면접관 가이드</strong><span>{cur.stage} · {md(cur.date)} {cur.time}</span></div>
           <div className="guide-capabilities"><span>평가할 역량</span><div>{cc.evidence.length ? cc.evidence.map((e) => <Badge key={e.id} tone={e.picked ? 'indigo' : 'warning'}>{e.tag}{!e.picked && ' · 확인 필요'}</Badge>) : cj.skills.slice(0, 3).map((k) => <Badge tone="indigo" key={k}>{k}</Badge>)}</div></div>
           <div className="guide-questions"><span>추천 질문 {qs.length}개</span>{qs.map((q, index) => <div key={q}><span>{index + 1}</span><p>{q}</p><button type="button" aria-label="복사" onClick={() => { navigator.clipboard?.writeText(q); toast('질문을 복사했어요.') }}><Copy size={12} /></button></div>)}</div>

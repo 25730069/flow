@@ -44,8 +44,8 @@ export function addToPool(d: State, id: string, tags: string[], recontact: strin
 export function addInterview(d: State, iv: Omit<Interview, 'id'>) {
   const id = uid('iv'); d.interviews.push({ ...iv, id })
   const c = candOf(d, iv.candId)
-  if (c) { addActivity(c, '면접', `${iv.stage} 일정이 ${mdw(iv.date)} ${iv.time}에 잡혔어요.`); iv.interviewers.forEach((n) => { if (!c.evaluators.includes(n)) c.evaluators.push(n) }) }
-  d.feed.unshift({ id: uid('f'), text: `${c?.name}님 ${iv.stage} 일정이 확정됐어요 (${mdw(iv.date)} ${iv.time}).`, at: nowStamp(), to: '면접 일정' })
+  if (c) { addActivity(c, '면접', `${iv.round ?? iv.stage} 일정이 ${mdw(iv.date)} ${iv.time}에 잡혔어요.`); iv.interviewers.forEach((n) => { if (!c.evaluators.includes(n)) c.evaluators.push(n) }) }
+  d.feed.unshift({ id: uid('f'), text: `${c?.name}님 ${iv.round ?? iv.stage} 일정이 확정됐어요 (${mdw(iv.date)} ${iv.time}).`, at: nowStamp(), to: '면접 일정' })
 }
 
 export function submitEval(d: State, candId: string, ev: Omit<Cand['evals'][number], 'id' | 'at'>) {
