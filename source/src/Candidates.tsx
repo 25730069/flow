@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import logoIcon from './assets/logo-symbol.svg'
 import { ArrowLeft, ArrowRight, Bold, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, Clock3, Copy, Download, ExternalLink, FileText, GripVertical, Italic, Link2, List, Mail, MapPin, MessageSquareText, Plus, Send, Smartphone, Sparkles, UserCheck, UserPlus, X } from 'lucide-react'
 import { Avatar, Badge, Button, Checkbox, Empty, Field, FilterMenu, Modal, MoreMenu, Segmented, Select, TagInput, fmtWon, toneOf } from './ui'
 import { Chip, Notice } from './kit'
 import { rankByJob } from './fit'
-import { AiSummary, usePicks } from './AiSummary'
+import { AiSummary, usePicks, qMetaOf, Q_MIN } from './AiSummary'
 import { ROUNDS, STAGES, STAGE_TPL, TODAY, addActivity, addDays, aiQuestions, fillVars, blocksOf, suggestSlots as freeSlots, candOf, candScore, dow, download, familyOf, jobOf, md, mdw, nextInterview, nowStamp, resumeLines, rubricLabels, uid, useApp, weekStart, ymd, type Cand, type FileKind, type Interview, type Job, type Offer, type State } from './store'
 import { TEAM_LEAD, addInterview, updateInterview, resendIvMail, addToPool, convertToJoiner, endCand, moveCand, nextStage, restoreCand, submitEval } from './actions'
 
@@ -75,13 +75,16 @@ export function MoveModal({ ids, onClose }: { ids: string[]; onClose: () => void
   const stages = job?.stages ?? STAGES
   const [to, setTo] = useState(nextStage(first.stage))
   const rule = s.mailRules.find((r) => r.on && r.from === first.stage && r.to === to)
-  const tid = rule?.tpl ?? STAGE_TPL[to]
+  const autoTid = rule?.tpl ?? STAGE_TPL[to]
+  const [custom, setCustom] = useState('')
+  const tid = custom || autoTid
   const pick = s.mailTpls.find((t) => t.id === tid)
   const rcpt = ids.map((id) => candOf(s, id)).filter((c): c is Cand => !!c)
   return (
     <Modal title="전형 단계 이동" subtitle={ids.length > 1 ? `${ids.length}명` : `${first.name} · 현재 ${first.stage}`} onClose={onClose}
-      actions={<><Button onClick={onClose}>취소</Button><Button variant="primary" onClick={() => { set((d) => ids.forEach((id) => moveCand(d, id, to, user))); toast(`${to} 단계로 이동하고 안내 메일을 보냈어요.`); onClose() }}>{pick ? '이동하고 메일 보내기' : '이동'}</Button></>}>
-      <Field label="이동할 단계"><Select value={to} onChange={setTo} options={stages} /></Field>
+      actions={<><Button onClick={onClose}>취소</Button><Button variant="primary" onClick={() => { set((d) => ids.forEach((id) => moveCand(d, id, to, user, custom ? { tpl: custom } : undefined))); toast(`${to} 단계로 이동하고 “${pick?.name ?? '안내'}” 메일을 보냈어요.`); onClose() }}>{pick ? '이동하고 메일 보내기' : '이동'}</Button></>}>
+      <Field label="이동할 단계"><Select value={to} onChange={(v) => { setTo(v); setCustom('') }} options={stages} /></Field>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}><small style={{ color: 'var(--text-muted)' }}>안내 메일</small><Chip on={!custom} onClick={() => setCustom('')}>단계에 맞게 자동</Chip>{s.mailTpls.map((m) => <Chip key={m.id} on={custom === m.id} onClick={() => setCustom(m.id)}>{m.name}</Chip>)}</div>
       {pick && <div style={{ marginTop: 12, fontSize: 12.5 }}>
         <div style={{ color: 'var(--text-muted)', marginBottom: 6 }}>수신 · {rcpt.slice(0, 3).map((c) => `${c.name} <${c.email}>`).join(', ')}{rcpt.length > 3 ? ` 외 ${rcpt.length - 3}명` : ''}</div>
         <div style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 8, whiteSpace: 'pre-wrap' }}><strong>{fillVars(s, first, pick.subject)}</strong>{'\n\n'}{fillVars(s, first, pick.body)}</div>
@@ -119,16 +122,25 @@ function QuickMailModal({ ids, onClose, onSent }: { ids: string[]; onClose: () =
 }
 
 function EndModal({ ids, onClose }: { ids: string[]; onClose: () => void }) {
-  const { set, toast } = useApp()
-  const [res, setRes] = useState<'불합격' | '지원 철회'>('불합격')
+  const { s, set, toast } = useApp()
+  const [res, setRes] = useState<'불합격' | '지원 철회' | '합격'>('불합격')
   const [reason, setReason] = useState('직무 역량 기준 미충족')
   const [pool, setPool] = useState(true)
+  const [custom, setCustom] = useState('')
+  const rcpt = ids.map((id) => candOf(s, id)).filter((c): c is Cand => !!c)
+  const autoTid = res === '불합격' ? 'm2' : res === '합격' ? 'm3' : ''
+  const tid = res === '지원 철회' ? '' : custom || autoTid
+  const pick = s.mailTpls.find((t) => t.id === tid)
   return (
     <Modal title="전형 종료" subtitle={`${ids.length}명 · 되돌릴 수 있어요`} onClose={onClose}
-      actions={<><Button onClick={onClose}>취소</Button><Button variant="danger" onClick={() => { set((d) => ids.forEach((id) => endCand(d, id, res, reason, pool && res === '불합격'))); toast('전형을 종료했어요.'); onClose() }}>종료 처리</Button></>}>
-      <Field label="결과"><Select value={res} onChange={(v) => setRes(v as '불합격')} options={['불합격', '지원 철회']} /></Field>
+      actions={<><Button onClick={onClose}>취소</Button><Button variant="danger" onClick={() => { set((d) => ids.forEach((id) => endCand(d, id, res, reason, pool && res === '불합격', tid || undefined))); toast(pick ? `전형을 종료하고 “${pick.name}” 메일을 보냈어요.` : '전형을 종료했어요.'); onClose() }}>{pick ? '종료하고 메일 보내기' : '종료 처리'}</Button></>}>
+      <Field label="결과"><Select value={res} onChange={(v) => { setRes(v as '불합격'); setCustom('') }} options={['불합격', '합격', '지원 철회']} /></Field>
       <Field label="사유"><Select value={reason} onChange={setReason} options={['직무 역량 기준 미충족', '컬처핏 불일치', '처우 협의 불발', '타사 오퍼 수락', '개인 사정', '기타']} /></Field>
       {res === '불합격' && <div className="tf-check-row"><Checkbox checked={pool} onChange={setPool} /> 인재풀에 보관하고 이후 재연락해요</div>}
+      {res !== '지원 철회' && <>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}><small style={{ color: 'var(--text-muted)' }}>안내 메일</small><Chip on={!custom} onClick={() => setCustom('')}>{res} 안내(자동)</Chip>{s.mailTpls.filter((m) => m.id !== autoTid).map((m) => <Chip key={m.id} on={custom === m.id} onClick={() => setCustom(m.id)}>{m.name}</Chip>)}</div>
+        {pick && rcpt[0] && <div style={{ marginTop: 10, fontSize: 12.5 }}><div style={{ color: 'var(--text-muted)', marginBottom: 6 }}>수신 · {rcpt.slice(0, 3).map((c) => `${c.name} <${c.email}>`).join(', ')}{rcpt.length > 3 ? ` 외 ${rcpt.length - 3}명` : ''}</div><div style={{ padding: 10, border: '1px solid var(--border)', borderRadius: 8, whiteSpace: 'pre-wrap' }}><strong>{fillVars(s, rcpt[0], pick.subject)}</strong>{'\n\n'}{fillVars(s, rcpt[0], pick.body)}</div></div>}
+      </>}
     </Modal>
   )
 }
@@ -351,16 +363,19 @@ function JobApplicants({ jobId }: { jobId: string }) {
 const familyLabel = (t: string) => ({ be: '백엔드', fe: '프론트엔드', de: '디자인', sa: '세일즈', da: '데이터' } as Record<string, string>)[familyOf(t)] ?? '기타'
 
 /* ───────── 이력서 뷰어 ───────── */
-function PdfViewer({ c, job, large, kind = '이력서' }: { c: Cand; job: Job; large?: boolean; kind?: FileKind }) {
+function PdfViewer({ c, job, large, kind = '이력서', hl = '' }: { c: Cand; job: Job; large?: boolean; kind?: FileKind; hl?: string }) {
   const { toast } = useApp()
+  const root = useRef<HTMLDivElement>(null)
+  useEffect(() => { if (hl) setTimeout(() => root.current?.querySelector('.hl-active')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 60) }, [hl, kind])
+  const cls = (t: string, base = '') => (hl && t.startsWith(hl.slice(0, 12)) ? 'highlight-line hl-active' : base)
   const [page, setPage] = useState(1)
   const lines = resumeLines(job.title)
   const fileName = c.files?.find((f) => f.kind === kind)?.name ?? c.resumeFile
   return (
-    <section className="pdf-viewer card"><div className="pdf-toolbar"><strong>{fileName}</strong><span>{page} / 2</span>
+    <section className="pdf-viewer card" ref={root}><div className="pdf-toolbar"><strong>{fileName}</strong><span>{page} / 2</span>
       {large ? <Button variant="ghost" onClick={() => toast('이력서를 내려받았어요. (데모)')}><Download size={14} /></Button> : <><button type="button" aria-label="이전" onClick={() => setPage(Math.max(1, page - 1))}><ChevronLeft size={16} /></button><button type="button" aria-label="다음" onClick={() => setPage(Math.min(2, page + 1))}><ChevronRight size={16} /></button></>}</div>
       <div className={`pdf-page ${large ? 'large' : ''}`}><div className="resume-name">{c.name}</div><span>{job.title}</span><i />
-        {kind === '포트폴리오' ? <><strong>프로젝트 1 · 핵심 화면 개편</strong><p className="highlight-line">{lines[1]}</p><strong>프로젝트 2</strong><p>{lines[2]}</p><strong>사용 도구</strong><p>{job.skills.join(' · ')}</p></> : kind === '자기소개서' ? <><strong>지원 동기</strong><p>{c.answers[0]?.a ?? '제품과 팀의 성장에 기여하고 싶어 지원했습니다.'}</p><strong>입사 후 하고 싶은 일</strong><p>{job.duties[0]}</p></> : page === 1 ? <><strong>경력 요약</strong><p>{lines[0]}</p><strong>주요 경험</strong><p className="highlight-line">{lines[1]}</p><p>{lines[2]}</p><strong>기술</strong><p>{job.skills.join(' · ')}</p></> : <><strong>프로젝트</strong><p>{lines[3] ?? lines[2]}</p><strong>학력 · 자격</strong><p>컴퓨터공학 학사 · 관련 자격증 2건</p></>}
+        {kind === '포트폴리오' ? <><strong>프로젝트 1 · 핵심 화면 개편</strong><p className={cls(lines[1], hl ? '' : 'highlight-line')}>{lines[1]}</p><strong>프로젝트 2</strong><p className={cls(lines[2])}>{lines[2]}</p><strong>사용 도구</strong><p>{job.skills.join(' · ')}</p></> : kind === '자기소개서' ? <><strong>지원 동기</strong><p>{c.answers[0]?.a ?? '제품과 팀의 성장에 기여하고 싶어 지원했습니다.'}</p><strong>입사 후 하고 싶은 일</strong><p>{job.duties[0]}</p></> : page === 1 ? <><strong>경력 요약</strong><p className={cls(lines[0])}>{lines[0]}</p><strong>주요 경험</strong><p className={cls(lines[1], hl ? '' : 'highlight-line')}>{lines[1]}</p><p className={cls(lines[2])}>{lines[2]}</p><strong>기술</strong><p>{job.skills.join(' · ')}</p></> : <><strong>프로젝트</strong><p>{lines[3] ?? lines[2]}</p><strong>학력 · 자격</strong><p>컴퓨터공학 학사 · 관련 자격증 2건</p></>}
       </div>
     </section>
   )
@@ -376,12 +391,24 @@ const calOpen = (i: Interview, name: string) => {
 const calIcs = (i: Interview, name: string) => download(`interview-${name}.ics`, ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//flow//KO', 'BEGIN:VEVENT', `UID:${i.id}@flow`, `DTSTAMP:${calStamp(i)}`, `DTSTART:${calStamp(i)}`, `DTEND:${calStamp(i, i.dur)}`, `SUMMARY:[면접] ${name} · ${i.round ?? i.stage}`, `LOCATION:${i.location ?? ''}`, `DESCRIPTION:면접관 ${i.interviewers.join(', ')}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'))
 
 function QuestionKit({ c, onSchedule }: { c: Cand; onSchedule: () => void }) {
-  const { picks, toggle, clear, copy } = usePicks(c)
+  const { s } = useApp()
+  const job = jobOf(s, c.jobId)
+  const { picks, toggle, move, clear, copy } = usePicks(c)
+  const meta = job ? qMetaOf(s, c, job) : {}
+  const types = picks.reduce<Record<string, number>>((acc, q) => { const t = meta[q]?.type ?? '경험'; acc[t] = (acc[t] ?? 0) + 1; return acc }, {})
+  const tags = [...new Set(picks.map((q) => meta[q]?.tag).filter(Boolean))]
   return <>
-    <section className="card" style={{ padding: 14 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><strong>면접 질문 템플릿</strong><Badge tone="ai">{picks.length}개</Badge></div>
-      <small style={{ color: 'var(--text-muted)' }}>AI 서류 요약에서 템플릿에 추가한 질문이 여기에 모여요.</small>
-      {picks.length === 0 ? <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '10px 0 0' }}>아직 템플릿에 추가한 질문이 없어요.</p> : <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>{picks.map((q, i) => <div key={q} style={{ display: 'flex', gap: 6, fontSize: 12, alignItems: 'flex-start' }}><span style={{ flex: 1 }}>{i + 1}. {q}</span><button type="button" aria-label="질문 빼기" onClick={() => toggle(q)} style={{ background: 'transparent', color: 'var(--text-muted)' }}><X size={13} /></button></div>)}</div>}
+    <section className="card" style={{ padding: 14, position: 'sticky', top: 76, maxHeight: 'calc(100vh - 96px)', overflowY: 'auto' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><strong>면접 질문 템플릿</strong><Badge tone="ai">{picks.length}개</Badge>{picks.length > 0 && <Badge>약 {picks.length * Q_MIN}분</Badge>}</div>
+      <small style={{ color: 'var(--text-muted)' }}>왼쪽에서 템플릿에 추가한 질문이 여기에 모여요. 순서를 바꿔 면접 질문지로 쓰세요.</small>
+      {picks.length === 0 ? <p style={{ fontSize: 12, color: 'var(--text-muted)', margin: '10px 0 0' }}>아직 템플릿에 추가한 질문이 없어요.</p> : <>
+        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 10 }}>{Object.entries(types).map(([k, n]) => <Badge key={k}>{k} {n}</Badge>)}</div>
+        {tags.length > 0 && <div style={{ fontSize: 11, color: 'var(--text-muted)', marginTop: 6 }}>확인 역량 · {tags.join(', ')}</div>}
+        <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>{picks.map((q, i) => <div key={q} style={{ display: 'flex', gap: 6, fontSize: 12, alignItems: 'flex-start', padding: '7px 8px', border: '1px solid var(--border)', borderRadius: 8 }}>
+          <span style={{ fontWeight: 700, color: 'var(--primary)' }}>{i + 1}</span>
+          <span style={{ flex: 1, lineHeight: 1.45 }}>{q}<br /><small style={{ color: 'var(--text-muted)' }}>{meta[q] ? `${meta[q].tag} · ${meta[q].type}` : '직접 추가'} · {Q_MIN}분</small></span>
+          <span style={{ display: 'grid', gap: 2 }}><button type="button" aria-label="위로" disabled={i === 0} onClick={() => move(i, -1)} style={{ background: 'transparent', color: 'var(--text-muted)', lineHeight: 1 }}>▲</button><button type="button" aria-label="아래로" disabled={i === picks.length - 1} onClick={() => move(i, 1)} style={{ background: 'transparent', color: 'var(--text-muted)', lineHeight: 1 }}>▼</button></span>
+          <button type="button" aria-label="질문 빼기" onClick={() => toggle(q)} style={{ background: 'transparent', color: 'var(--text-muted)' }}><X size={13} /></button></div>)}</div></>}
       <div style={{ display: 'flex', gap: 6, marginTop: 12, flexWrap: 'wrap' }}><Button variant="secondary" disabled={!picks.length} onClick={copy}><Copy size={13} /> 질문지 복사</Button><Button variant="ghost" disabled={!picks.length} onClick={clear}>비우기</Button></div>
       <div style={{ marginTop: 8 }}><Button variant="primary" onClick={onSchedule}><CalendarDays size={13} /> 면접 일정 만들기</Button></div>
     </section>
@@ -397,6 +424,7 @@ export function CandidateDetail({ id }: { id: string }) {
   const c = candOf(s, id)
   const [tab, setTab] = useState('AI 서류 요약')
   const [docKind, setDocKind] = useState<FileKind>('이력서')
+  const [hl, setHl] = useState('')
   const [modal, setModal] = useState<null | 'iv' | 'eval' | 'move' | 'end' | 'pool' | 'evform' | 'evid'>(null)
   const [memo, setMemo] = useState('')
   const [qs, setQs] = useState<string[]>([])
@@ -439,14 +467,14 @@ export function CandidateDetail({ id }: { id: string }) {
       </div>
       <div className="three-column-layout">
         <aside className="document-column">{c.source && <section className="card" style={{ padding: '10px 12px', marginBottom: 8, fontSize: 12, display: 'grid', gap: 4 }}><div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}><strong>{c.source}</strong>에서 가져옴<Badge tone={c.consent ? 'indigo' : 'danger'}>{c.consent ? '개인정보 동의 확인' : '동의 미확인'}</Badge>{c.late && <Badge tone="warning">마감 후 접수</Badge>}</div><span style={{ color: 'var(--text-muted)' }}>원본 서류는 외부에서 받은 그대로 보관돼요.</span></section>}
-          <div className="doc-tabs">{(['이력서', '포트폴리오', '자기소개서'] as FileKind[]).map((k) => { const has = !c.files || c.files.some((f) => f.kind === k); return <button type="button" key={k} disabled={!has} className={docKind === k ? 'active' : ''} onClick={() => setDocKind(k)}>{k}{has ? '' : ' 없음'}</button> })}</div><PdfViewer c={c} job={job} kind={docKind} />
+          <div className="doc-tabs">{(['이력서', '포트폴리오', '자기소개서'] as FileKind[]).map((k) => { const has = !c.files || c.files.some((f) => f.kind === k); return <button type="button" key={k} disabled={!has} className={docKind === k ? 'active' : ''} onClick={() => { setDocKind(k); setHl('') }}>{k}{has ? '' : ' 없음'}</button> })}</div><PdfViewer c={c} job={job} kind={docKind} hl={hl} />
           <section className="application-answers card"><strong>지원서 문항 답변</strong>{c.answers.length === 0 && <p>작성된 답변이 없어요.</p>}{c.answers.map((a) => <div key={a.q}><span>{a.q}</span><p>{a.a}</p></div>)}<a href={c.portfolio} target="_blank" rel="noreferrer"><ExternalLink size={13} /> 포트폴리오 링크</a></section></aside>
         <section className="candidate-center card"><div className="center-tabs">{tabs.map((item) => <button type="button" className={tab === item ? 'active' : ''} onClick={() => setTab(item)} key={item}>{item}{item === 'AI 서류 요약' && <Sparkles size={11} />}</button>)}</div>
           <div className="center-content">
             {tab === '평가' && <><div className="detail-card-title"><div><strong>평가자별 평가</strong><span>{c.evaluators.length ? `${c.evaluators.length}명 중 ${stageEvals.length}명이 평가를 완료했어요.` : '평가자를 먼저 지정해 주세요.'}</span></div>{c.evaluators.length > 0 && <Badge tone="warning">{stageEvals.length}/{c.evaluators.length} 완료</Badge>}{active && <Button variant="secondary" onClick={() => setModal('evform')}>평가 작성</Button>}</div>
               {c.evals.length === 0 && <Empty title="제출된 평가가 없어요" />}
               {c.evals.map((e) => <article className="compact-evaluation" key={e.id}><div><Avatar name={e.evaluator} tone="blue" /><span><strong>{e.evaluator}</strong><small>{e.role} · {e.stage} 평가 제출 완료</small></span><Badge tone={e.verdict === '추천' ? 'indigo' : e.verdict === '보류' ? 'warning' : 'danger'}>{e.verdict}</Badge><strong>{e.score} / 5</strong></div><p>{e.comment}</p>{e.rubric.map((r) => <div className="evaluation-line" key={r.label}><strong>{r.label}</strong><span className="mini-score">{r.score}</span><span>{r.note}</span></div>)}</article>)}</>}
-            {tab === 'AI 서류 요약' && <AiSummary c={c} job={job} onDoc={setDocKind} />}
+            {tab === 'AI 서류 요약' && <AiSummary c={c} job={job} onDoc={(k, line) => { setDocKind(k as FileKind); setHl(line ?? '') }} />}
             {tab === '면접' && <div className="candidate-activity"><div className="detail-card-title"><div><strong>면접 일정</strong><span>{ivs.length}건</span></div>{active && <Button variant="secondary" onClick={() => setModal('iv')}><Plus size={14} /> 일정 추가</Button>}</div>
               {ivs.length === 0 && <Empty title="예정된 면접이 없어요" />}
               {ivs.map((i) => <div key={i.id}><span className="activity-dot" /><small>{mdw(i.date)} {i.time} · {i.dur}분</small><strong>{i.round ?? i.stage}{i.done && ' (완료)'}</strong><p>{i.interviewers.join(', ')} · {i.location}</p>{!i.done && <><Button variant="secondary" onClick={() => calOpen(i, c.name)}><CalendarDays size={13} /> 구글 캘린더에 추가</Button> <Button variant="ghost" onClick={() => calIcs(i, c.name)}>.ics 받기</Button> <Button variant="ghost" onClick={() => { set((d) => resendIvMail(d, i.id)); toast('안내 메일을 다시 보냈어요.') }}>메일 다시 보내기</Button> </>}{!i.done && <Button variant="secondary" onClick={() => { set((d) => { d.interviews.find((x) => x.id === i.id)!.done = true; addActivity(candOf(d, c.id)!, '면접', `${i.stage} 면접을 완료 처리했어요.`) }); toast('완료 처리했어요. 평가를 작성해 주세요.') }}>완료 처리</Button>}</div>)}</div>}

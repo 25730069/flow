@@ -6,7 +6,7 @@ export const TEAM_BUDDY: Record<string, string> = { 플랫폼팀: '장예림', �
 export const nextStage = (stage: string) => { const i = STAGES.indexOf(stage); return STAGES[Math.min(STAGES.length - 1, i + 1)] }
 
 /** 전형 단계 이동 (자동 메일 규칙·활동 기록 포함) */
-export function moveCand(d: State, id: string, to: string, by = '담당자', opts?: { mail?: boolean }) {
+export function moveCand(d: State, id: string, to: string, by = '담당자', opts?: { mail?: boolean; tpl?: string }) {
   const c = candOf(d, id); if (!c) return
   const from = c.stage
   if (from === to) return
@@ -14,7 +14,7 @@ export function moveCand(d: State, id: string, to: string, by = '담당자', opt
   c.evalDone = 0; c.evals = c.evals.filter((e) => e.stage !== to)
   addActivity(c, '단계 이동', `${by}님이 ${from} → ${to} 단계로 옮겼어요.`)
   const rule = opts?.mail === false ? undefined : d.mailRules.find((r) => r.on && r.from === from && r.to === to)
-  const tid = opts?.mail === false ? undefined : rule?.tpl ?? STAGE_TPL[to]
+  const tid = opts?.mail === false ? undefined : opts?.tpl ?? rule?.tpl ?? STAGE_TPL[to]
   if (tid) {
     const tpl = d.mailTpls.find((t) => t.id === tid)
     d.feed.unshift({ id: uid('f'), text: `${c.name}님에게 “${tpl?.name}” 메일을 보냈어요.`, at: nowStamp(), to: '메일' })
@@ -22,11 +22,12 @@ export function moveCand(d: State, id: string, to: string, by = '담당자', opt
   }
 }
 
-export function endCand(d: State, id: string, result: '불합격' | '지원 철회' | '합격', reason: string, toPool = false) {
+export function endCand(d: State, id: string, result: '불합격' | '지원 철회' | '합격', reason: string, toPool = false, tplId?: string) {
   const c = candOf(d, id); if (!c) return
   c.status = toPool ? 'pool' : 'ended'; c.result = result; c.endReason = reason; c.endDate = TODAY
   addActivity(c, '전형 종료', `${result} 처리 · ${reason}`)
   d.interviews = d.interviews.filter((i) => !(i.candId === id && !i.done))
+  if (tplId) { const tpl = d.mailTpls.find((t) => t.id === tplId); d.feed.unshift({ id: uid('f'), text: `${c.name}님에게 “${tpl?.name}” 메일을 보냈어요.`, at: nowStamp(), to: '메일' }); addActivity(c, '메일', `메일 발송: ${tpl?.name}`) }
 }
 
 export function restoreCand(d: State, id: string) {

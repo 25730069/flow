@@ -1730,3 +1730,6 @@ html, body { overflow-x: hidden; }
 .doc-tabs button { padding: 4px 10px; border-radius: 14px; border: 1px solid var(--border); background: white; font-size: 11px; color: var(--text-muted); }
 .doc-tabs button.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 700; }
 .doc-tabs button:disabled { opacity: .45; }
+.hl-active { animation: hlflash 1.4s ease 1; }
+@keyframes hlflash { 0%,100% { background: var(--warning-soft); } 40% { background: #ffe29a; } }
+.candidate-right { align-self: start; }
