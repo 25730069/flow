@@ -2,13 +2,13 @@
 @import 'tailwindcss';
 
 :root {
-  --primary: #00C40A;
-  --primary-strong: #08B818;
-  --primary-icon: #58CC64;
-  --primary-soft: #E8F8E8;
-  --gradient-cta: linear-gradient(90deg, #04C820 0%, #04C8B8 100%);
-  --teal: #04C8B8;
-  --teal-soft: #E0F8F4;
+  --primary: #1E6FF0;
+  --primary-strong: #1558C8;
+  --primary-icon: #5B9BF8;
+  --primary-soft: #EAF2FE;
+  --gradient-cta: linear-gradient(90deg, #1E6FF0 0%, #2F9BFF 100%);
+  --teal: #3CBFA4;
+  --teal-soft: #E3F7F2;
   --text-strong: #242830;
   --text: #3C4450;
   --text-sub: #546070;
@@ -22,8 +22,8 @@
   --danger-soft: #FCE8E0;
   --warning: #F8B000;
   --warning-soft: #FCF4E4;
-  --info: #3884C8;
-  --info-soft: #E0ECFC;
+  --info: #6A5BD8;
+  --info-soft: #EEEBFC;
   --tag-purple: #58288C;
   --tag-purple-soft: #F1EAF8;
   --indigo: var(--primary);
@@ -145,7 +145,7 @@ button { border: 0; }
 .task-count { min-width: 25px; height: 25px; padding: 0 7px; display: grid; place-items: center; border-radius: 7px; color: var(--indigo); background: var(--indigo-soft); font-size: 11px; font-weight: 730; }
 .task-arrow { color: var(--text-faint); }
 .btn { height: 34px; padding: 0 12px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border-radius: 8px; font-size: 12px; font-weight: 650; transition: .16s ease; }
-.btn-primary { color: white; background: var(--indigo); box-shadow: 0 2px 5px rgb(0 196 10 / .2); }
+.btn-primary { color: white; background: var(--indigo); box-shadow: 0 2px 5px rgb(30 111 240 / .2); }
 .btn-primary:hover { background: var(--indigo-dark); transform: translateY(-1px); }
 .btn-secondary { color: var(--text); background: white; border: 1px solid var(--border-strong); }
 .btn-secondary:hover { background: var(--bg-subtle); }
@@ -851,12 +851,10 @@ button { border: 0; }
 
 .app-shell, .app-body, .main-content { background: var(--bg); }
 .sidebar { background: var(--bg-subtle); }
-.brand-mark {
-  border-radius: 6px;
-  color: var(--bg);
-  background: var(--text-strong);
-  box-shadow: none;
-}
+.brand-mark { border-radius: 0; overflow: visible; background: transparent; box-shadow: none; }
+.brand-mark img { width: 100%; height: 100%; display: block; object-fit: contain; mix-blend-mode: multiply; }
+.brand .brand-mark { width: 44px; height: 44px; }
+.brand-logo-img { height: 30px; width: auto; display: block; margin-right: auto; }
 .brand-name { color: var(--text-strong); font-size: 16px; font-weight: 700; }
 .nav-item { min-height: 40px; border-radius: 6px; color: var(--text-sub); font-size: 14px; }
 .nav-item:hover { background: #FAFBFC; color: var(--text-strong); }
@@ -1682,7 +1680,7 @@ button { border: 0; }
 .x-emoji button { padding: 12px 4px; display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 10px; background: white; font-size: 12px; color: var(--text-sub); }
 .x-emoji button i { font-style: normal; font-size: 22px; } .x-emoji button.on { border-color: var(--primary); background: var(--primary-soft); }
 .x-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); margin-right: 6px; }
-.x-hero { padding: 28px; border-radius: 14px; background: linear-gradient(135deg, #f1fbf2, #e6f8f6); border: 1px solid var(--border); }
+.x-hero { padding: 28px; border-radius: 14px; background: linear-gradient(135deg, #F1F6FE, #E3F7F2); border: 1px solid var(--border); }
 .x-hero h2 { margin: 0 0 8px; font-size: 24px; letter-spacing: -.03em; color: var(--text-strong); }
 .x-sitecard { padding: 16px; border: 1px solid var(--border); border-radius: 12px; background: white; }
 @media (max-width: 1100px) { .x-split, .x-split.left { grid-template-columns: 1fr; } .x-grid4 { grid-template-columns: repeat(2, 1fr); } .x-grid3 { grid-template-columns: 1fr 1fr; } }

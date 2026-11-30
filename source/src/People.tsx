@@ -36,7 +36,7 @@ export function ProfilePage() {
   return (
     <main className="main-content people-page">
       <div className="profile-hero card">
-        {m.name === '최유진' ? <img src={profilePhoto} alt="최유진 프로필 사진" /> : <img alt={m.name} src={`data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="86" height="86"><rect width="86" height="86" fill="#E8F7E9"/><text x="43" y="52" font-family="sans-serif" font-size="26" font-weight="700" fill="#0B8F12" text-anchor="middle">${m.name.slice(-2)}</text></svg>`)}`} />}
+        {m.name === '최유진' ? <img src={profilePhoto} alt="최유진 프로필 사진" /> : <img alt={m.name} src={`data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="86" height="86"><rect width="86" height="86" fill="#EAF2FE"/><text x="43" y="52" font-family="sans-serif" font-size="26" font-weight="700" fill="#1558C8" text-anchor="middle">${m.name.slice(-2)}</text></svg>`)}`} />}
         <div className="profile-identity"><div><strong>{m.name}</strong><Badge tone="indigo">재직 중</Badge></div><span>{m.role} · 입사 {years}년 차</span><div className="profile-orgs"><span><BriefcaseBusiness size={13} /> 주 조직 · {m.team}</span>{m.sub && <span><Network size={13} /> 겸 조직 · {m.sub}</span>}</div></div>
         <div className="profile-contact"><span>담당 팀장<strong>{m.manager}</strong></span><span>입사일<strong>{ymd(m.joined)}</strong></span><span>이메일<strong>{m.email}</strong></span></div>
         <Button variant="secondary" disabled={!canEdit} onClick={() => setTab('기본 정보')}><PenLine size={14} /> 프로필 편집</Button>
@@ -194,8 +194,8 @@ export function SettingsPage() {
   const [who, setWho] = useState('')
   const recNames = { consent: '동의 기록', view: '열람 기록', del: '삭제 요청', ai: 'AI 확정 이력' }
   const recs = s.rec[rec]
-  const exportJson = () => { const b = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'talentflow-demo-data.json'; a.click(); toast('데이터를 내보냈어요.') }
-  const importJson = (f: File | undefined) => { if (!f) return; f.text().then((t) => { try { const d = JSON.parse(t); if (d.v !== 3) throw new Error(); localStorage.setItem('talentflow-demo-v3', t); window.location.reload() } catch { toast('올바른 데이터 파일이 아니에요.') } }) }
+  const exportJson = () => { const b = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'flow-demo-data.json'; a.click(); toast('데이터를 내보냈어요.') }
+  const importJson = (f: File | undefined) => { if (!f) return; f.text().then((t) => { try { const d = JSON.parse(t); if (d.v !== 3) throw new Error(); localStorage.setItem('flow-demo-v3', t); window.location.reload() } catch { toast('올바른 데이터 파일이 아니에요.') } }) }
   const navs: [string, React.ElementType, string][] = [['권한', ShieldCheck, '역할별 기능 접근'], ['데이터 기록', History, '동의·열람·삭제·AI 이력'], ['데이터 관리', FolderOpen, '내보내기·가져오기·초기화']]
   return (
     <main className="main-content people-page">

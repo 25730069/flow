@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import logoIcon from './assets/logo-symbol.svg'
 import { ArrowLeft, ArrowRight, Bold, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, Clock3, Copy, Download, ExternalLink, FileText, GripVertical, Italic, Link2, List, Mail, MapPin, MessageSquareText, Plus, Send, Smartphone, Sparkles, UserCheck, UserPlus, X } from 'lucide-react'
 import { Avatar, Badge, Button, Checkbox, Empty, Field, FilterMenu, Modal, MoreMenu, Select, TagInput, fmtWon, toneOf } from './ui'
 import { Chip, Notice } from './kit'
@@ -108,7 +109,7 @@ function EvalForm({ cand, onDone }: { cand: Cand; onDone: () => void }) {
       <Field label="평가자"><Select value={who} onChange={setWho} options={[...new Set([...cand.evaluators, user])]} /></Field>
       {labels.map((l, i) => (
         <div key={l}><div className="x-row between"><span className="x-strong">{l}</span><span className="x-score">{scores[i]}</span></div>
-          <input type="range" min={1} max={5} step={1} value={scores[i]} style={{ accentColor: '#00C40A', padding: 0 }} onChange={(e) => setScores(scores.map((v, k) => k === i ? +e.target.value : v))} /></div>
+          <input type="range" min={1} max={5} step={1} value={scores[i]} style={{ accentColor: '#1E6FF0', padding: 0 }} onChange={(e) => setScores(scores.map((v, k) => k === i ? +e.target.value : v))} /></div>
       ))}
       <Field label="종합 의견"><div className="x-pill-btns">{(['추천', '보류', '비추천'] as const).map((v) => <Chip key={v} on={verdict === v} onClick={() => setVerdict(v)}>{v}</Chip>)}</div></Field>
       <Field label="코멘트 (필수)"><textarea value={comment} onChange={(e) => setComment(e.target.value)} placeholder="근거가 되는 관찰 내용을 구체적으로 적어 주세요." /></Field>
@@ -296,7 +297,7 @@ export function CandidateDetail({ id }: { id: string }) {
   const [guided, setGuided] = useState(c?.guided ?? '')
   const tpl = s.mailTpls.find((t) => t.id === mailTpl)
   const job = c ? jobOf(s, c.jobId) : undefined
-  const fill = (t: string) => c && job ? t.replaceAll('#후보자', c.name).replaceAll('#회사', 'TALENT FLOW').replaceAll('#채용공고', job.title).replaceAll('#전형단계', c.stage) : t
+  const fill = (t: string) => c && job ? t.replaceAll('#후보자', c.name).replaceAll('#회사', 'flow').replaceAll('#채용공고', job.title).replaceAll('#전형단계', c.stage) : t
   useEffect(() => { if (tpl) { setSubject(fill(tpl.subject)); setBody(fill(tpl.body)) } }, [mailTpl, id]) // eslint-disable-line
   useEffect(() => { setGuided(c?.guided ?? '') }, [id]) // eslint-disable-line
   if (!c || !job) return <main className="main-content"><Empty title="지원자를 찾을 수 없어요" action={<Button onClick={() => go('지원자')}>목록으로</Button>} /></main>
@@ -408,7 +409,7 @@ function OfferFlow({ c, job, onBack }: { c: Cand; job: Job; onBack: () => void }
   const [invite, setInvite] = useState(false)
   const [letterOpen, setLetterOpen] = useState(false)
   const [consented, setConsented] = useState(true)
-  const [f, setF] = useState({ salary: String(offer?.salary ?? 68000000), startDate: offer?.startDate ?? addDays(TODAY, 21), level: offer?.level ?? 'Senior', probation: offer?.probation ?? '3개월 적용', letter: offer?.letter ?? `#후보자님께,\n\nTALENT FLOW의 ${job.title} 포지션을 제안드리게 되어 기쁩니다.\n\n연봉: #연봉\n입사 예정일: #입사일\n직급: #직급` })
+  const [f, setF] = useState({ salary: String(offer?.salary ?? 68000000), startDate: offer?.startDate ?? addDays(TODAY, 21), level: offer?.level ?? 'Senior', probation: offer?.probation ?? '3개월 적용', letter: offer?.letter ?? `#후보자님께,\n\nflow의 ${job.title} 포지션을 제안드리게 되어 기쁩니다.\n\n연봉: #연봉\n입사 예정일: #입사일\n직급: #직급` })
   const [startDate, setStartDate] = useState(offer?.startDate ?? f.startDate)
   const mf = (t: string) => t.replaceAll('#후보자', c.name).replaceAll('#연봉', fmtWon(+f.salary)).replaceAll('#입사일', ymd(f.startDate)).replaceAll('#직급', f.level)
   const patch = (fn: (o: Offer) => void) => set((d) => { const o = d.offers.find((x) => x.candId === c.id); if (o) { fn(o); addActivity(candOf(d, c.id)!, '오퍼', `오퍼 상태: ${o.status}`) } })
@@ -462,7 +463,7 @@ function OfferMobile({ c, job, offer, onBack, onAccept }: { c: Cand; job: Job; o
   const sal = offer?.salary ?? 68000000, sd = offer?.startDate ?? addDays(TODAY, 21)
   return (
     <main className="main-content recruitment-page mobile-schedule-showcase"><Header title="후보자 오퍼 화면" description="후보자가 모바일에서 조건을 확인하고 수락하는 화면입니다." action={<Button variant="secondary" onClick={onBack}>오퍼 관리로</Button>} />
-      <div className="candidate-phone offer-mobile">{!accepted ? <><div className="candidate-mobile-head"><div className="brand-mark"><BriefcaseBusiness size={15} /></div><Badge>OFFER</Badge></div><div className="candidate-mobile-body"><span>{c.name}님께</span><strong>함께 일할 수 있기를 기대합니다</strong><p>TALENT FLOW의 {job.title} 포지션을 정식으로 제안드립니다.</p>
+      <div className="candidate-phone offer-mobile">{!accepted ? <><div className="candidate-mobile-head"><div className="brand-mark"><img src={logoIcon} alt="" /></div><Badge>OFFER</Badge></div><div className="candidate-mobile-body"><span>{c.name}님께</span><strong>함께 일할 수 있기를 기대합니다</strong><p>flow의 {job.title} 포지션을 정식으로 제안드립니다.</p>
         <div className="mobile-offer-facts"><span>연봉<strong>{fmtWon(sal)}</strong></span><span>입사 예정일<strong>{ymd(sd)}</strong></span><span>직급<strong>{offer?.level ?? 'Senior'}</strong></span><span>수습 기간<strong>{offer?.probation ?? '3개월 적용'}</strong></span></div>
         <label className="mobile-consent" style={{ cursor: 'pointer' }} onClick={() => setAgree(!agree)}><span className={`fake-checkbox ${agree ? 'checked' : ''}`}>{agree && <Check size={12} />}</span>개인정보 및 채용 정보 이관에 동의합니다.</label>
         <Button variant="primary" disabled={!agree} onClick={() => { setAccepted(true); onAccept() }}>오퍼 수락하기</Button><Button variant="ghost" onClick={onBack}>담당자에게 문의</Button></div></>
@@ -510,7 +511,7 @@ function CandidateScheduleMobile({ candId, onBack }: { candId: string; onBack: (
   const sl = slots[selected]
   return (
     <main className="main-content recruitment-page mobile-schedule-showcase"><Header title="후보자 일정 선택" description="후보자가 모바일에서 가능한 시간을 고르고 확정 안내를 받는 화면입니다." action={<Button variant="secondary" onClick={onBack}>캘린더로 돌아가기</Button>} />
-      <div className="candidate-phone">{!confirmed ? <><div className="candidate-mobile-head"><div className="brand-mark"><BriefcaseBusiness size={15} /></div><Badge>{c.stage}</Badge></div><div className="candidate-mobile-body"><span>안녕하세요, {c.name}님</span><strong>가능한 면접 시간을 선택해 주세요</strong><p>참석자 모두가 가능한 시간입니다. 한 시간을 선택하면 바로 확정돼요.</p>
+      <div className="candidate-phone">{!confirmed ? <><div className="candidate-mobile-head"><div className="brand-mark"><img src={logoIcon} alt="" /></div><Badge>{c.stage}</Badge></div><div className="candidate-mobile-body"><span>안녕하세요, {c.name}님</span><strong>가능한 면접 시간을 선택해 주세요</strong><p>참석자 모두가 가능한 시간입니다. 한 시간을 선택하면 바로 확정돼요.</p>
         <div className="mobile-slot-list">{slots.map((item, index) => <button type="button" className={selected === index ? 'selected' : ''} onClick={() => setSelected(index)} key={item.date + item.time}><span className="radio-dot" /><CalendarDays size={17} /><strong>{mdw(item.date)} · {item.time}</strong><small>60분 · Google Meet</small></button>)}</div>
         <Button variant="primary" disabled={!sl} onClick={() => { set((d) => addInterview(d, { candId, stage: c.stage, date: sl.date, time: sl.time, dur: 60, interviewers: who, location: 'Google Meet' })); setConfirmed(true) }}>이 시간으로 확정</Button></div></>
         : <div className="mobile-confirmed"><div className="confirmed-check"><Check size={24} /></div><span>면접 일정이 확정됐어요</span><strong>{mdw(sl.date)}<br />{sl.time} · 60분</strong><div><span><MapPin size={16} /><strong>진행 장소</strong><small>Google Meet · 온라인</small></span><span><Link2 size={16} /><strong>화상 링크</strong><small>meet.google.com/tfa-{c.id.slice(-6)}</small></span><span><ClipboardCheck size={16} /><strong>준비물</strong><small>노트북, 포트폴리오 설명 자료</small></span></div><Button variant="secondary" onClick={() => toast('캘린더에 추가했어요. (데모)')}>캘린더에 추가</Button></div>}</div></main>

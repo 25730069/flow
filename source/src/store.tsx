@@ -198,9 +198,9 @@ const SEED_TEMPLATES: EvalTemplate[] = [
 ]
 
 const SEED_MAIL_TPLS: MailTpl[] = [
-  { id: 'm1', name: '면접 일정 안내', subject: '[TALENT FLOW] #후보자님, #전형단계 일정을 안내드립니다', body: '안녕하세요, #후보자님.\n#회사의 #채용공고에 지원해 주셔서 감사합니다.\n다음 #전형단계 일정을 조율하고자 합니다. 아래 링크에서 가능한 시간을 선택해 주세요.\n\n궁금한 점이 있다면 이 메일에 회신해 주세요.\n감사합니다.' },
-  { id: 'm2', name: '불합격 안내', subject: '[TALENT FLOW] #채용공고 전형 결과 안내', body: '안녕하세요, #후보자님.\n#회사의 #채용공고에 관심을 가져 주셔서 감사합니다.\n아쉽게도 이번에는 함께하지 못하게 되었습니다. 소중한 시간 내주셔서 감사드립니다.' },
-  { id: 'm3', name: '합격 안내', subject: '[TALENT FLOW] #후보자님, 최종 합격을 축하드립니다', body: '안녕하세요, #후보자님.\n#회사 #채용공고 전형에 최종 합격하셨습니다. 곧 오퍼 레터를 보내드리겠습니다.' },
+  { id: 'm1', name: '면접 일정 안내', subject: '[flow] #후보자님, #전형단계 일정을 안내드립니다', body: '안녕하세요, #후보자님.\n#회사의 #채용공고에 지원해 주셔서 감사합니다.\n다음 #전형단계 일정을 조율하고자 합니다. 아래 링크에서 가능한 시간을 선택해 주세요.\n\n궁금한 점이 있다면 이 메일에 회신해 주세요.\n감사합니다.' },
+  { id: 'm2', name: '불합격 안내', subject: '[flow] #채용공고 전형 결과 안내', body: '안녕하세요, #후보자님.\n#회사의 #채용공고에 관심을 가져 주셔서 감사합니다.\n아쉽게도 이번에는 함께하지 못하게 되었습니다. 소중한 시간 내주셔서 감사드립니다.' },
+  { id: 'm3', name: '합격 안내', subject: '[flow] #후보자님, 최종 합격을 축하드립니다', body: '안녕하세요, #후보자님.\n#회사 #채용공고 전형에 최종 합격하셨습니다. 곧 오퍼 레터를 보내드리겠습니다.' },
 ]
 const SEED_MAIL_RULES: MailRule[] = [
   { id: 'r1', from: '서류 평가', to: '불합격', tpl: 'm2', delay: 24, on: true },
@@ -241,7 +241,7 @@ const SEED_TASKS = (): FirstTask[] => {
 }
 
 const emptyMember = (name: string, role: string, team: string, group: string, manager: string, joined: string, over: Partial<Member> = {}): Member => ({
-  name, role, team, group, manager, email: `${name === '최유진' ? 'yujin.choi' : name === '박지민' ? 'jimin.park' : name === '정하늘' ? 'haneul.jung' : name === '김하린' ? 'harin.kim' : `m${[...name].reduce((a, c) => a + c.charCodeAt(0), 0)}`}@talentflow.ai`, joined,
+  name, role, team, group, manager, email: `${name === '최유진' ? 'yujin.choi' : name === '박지민' ? 'jimin.park' : name === '정하늘' ? 'haneul.jung' : name === '김하린' ? 'harin.kim' : `m${[...name].reduce((a, c) => a + c.charCodeAt(0), 0)}`}@flow.co`, joined,
   skills: [], langs: [['한국어', '원어민']], certs: [], comps: [], timeline: [{ id: uid('tl'), type: '입사', date: joined, title: `${team} 합류`, text: `${role}로 합류했어요.`, source: '인사 기록', cap: '', by: '인사팀', confirmed: true }], projects: [], career: [], evals: [], interest: '', motivation: [], strengths: '', ...over,
 })
 const SEED_MEMBERS = (): Member[] => [
@@ -256,7 +256,7 @@ const SEED_MEMBERS = (): Member[] => [
       { id: 'tl4', type: '원온원', date: '2026-10-24', title: '제품 활성화 업무에 관심을 밝힘', text: '고객이 제품을 처음 만나는 경험과 초기 성공을 만드는 업무를 더 맡고 싶다고 공유했어요.', source: '원온원 기록 · 정하늘', cap: '관심 업무', by: '최유진 확인', confirmed: true },
     ],
     projects: [{ id: 'p1', name: 'B2B 고객 온보딩 개선', period: '2026.06–08', role: '프로젝트 리드', result: '첫 30일 활성화율 18% 개선', file: '결과 보고서.pdf' }, { id: 'p2', name: '엔터프라이즈 세일즈 플레이북', period: '2026.01–03', role: '기여자', result: '제안→계약 전환율 12% 개선', file: '세일즈 플레이북.pdf' }],
-    career: [{ company: 'TALENT FLOW', title: 'B2B 세일즈', period: '2025.11 –', note: '엔터프라이즈 신규 고객 담당' }, { company: '클라우드웍스', title: '세일즈 어소시에이트', period: '2022.03 – 2025.10', note: 'SaaS 인바운드 세일즈, 연 매출 목표 120% 달성' }],
+    career: [{ company: 'flow', title: 'B2B 세일즈', period: '2025.11 –', note: '엔터프라이즈 신규 고객 담당' }, { company: '클라우드웍스', title: '세일즈 어소시에이트', period: '2022.03 – 2025.10', note: 'SaaS 인바운드 세일즈, 연 매출 목표 120% 달성' }],
     evals: [{ period: '2026 상반기', comp: 'A', perf: 'A', overall: 'Exceeds Expectations', comment: '고객 맥락 파악과 협업이 뛰어나며 온보딩 프로젝트를 성공적으로 이끌었어요.' }, { period: '2025 하반기', comp: 'B', perf: 'A', overall: 'Meets Expectations', comment: '입사 후 빠르게 적응하고 첫 업무를 기대 이상으로 완료했어요.' }],
   }),
   emptyMember('박지민', '프로덕트 디자이너', '그로스팀', 'Growth Group', '정하늘', '2026-10-30', {
@@ -280,7 +280,7 @@ const SEED_MEMBERS = (): Member[] => [
   emptyMember('서지원', 'Platform Tribe 리더', 'Platform Tribe', 'Product Group', '강도윤', '2021-05-03'),
   emptyMember('강도윤', 'Product Group 리더', 'Product Group', 'Product Group', '김태호', '2020-02-03'),
   emptyMember('윤소희', 'Customer Success 리더', 'Customer Success', 'Business Group', '한민재', '2021-10-04'),
-  emptyMember('김태호', 'CEO', '경영', 'TALENT FLOW', '-', '2019-01-02'),
+  emptyMember('김태호', 'CEO', '경영', 'flow', '-', '2019-01-02'),
 ]
 
 const SEED_GOALS: Goal[] = [
@@ -319,7 +319,7 @@ const SEED_TODOS: Todo[] = [
 ]
 
 const SEED_ORG: OrgNode = {
-  id: 'o0', name: 'TALENT FLOW', leader: 'CEO 김태호', headcount: 148, rate: 71, children: [
+  id: 'o0', name: 'flow', leader: 'CEO 김태호', headcount: 148, rate: 71, children: [
     { id: 'o1', name: 'Product Group', leader: '강도윤', headcount: 52, rate: 72, children: [{ id: 'o11', name: 'Rocket Tribe', leader: '이준호', headcount: 18, rate: 76, children: [] }, { id: 'o12', name: 'Platform Tribe', leader: '서지원', headcount: 22, rate: 69, children: [] }] },
     { id: 'o2', name: 'Growth Group', leader: '정하늘', headcount: 31, rate: 68, children: [{ id: 'o21', name: 'Growth Team', leader: '정하늘', headcount: 14, rate: 74, children: [] }, { id: 'o22', name: 'Marketing Team', leader: '오세진', headcount: 12, rate: 63, children: [] }] },
     { id: 'o3', name: 'Business Group', leader: '한민재', headcount: 43, rate: 75, children: [{ id: 'o31', name: '영업1팀', leader: '한민재', headcount: 16, rate: 78, children: [] }, { id: 'o32', name: 'Customer Success', leader: '윤소희', headcount: 19, rate: 73, children: [] }] },
@@ -396,7 +396,7 @@ type Ctx = {
 }
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
-const KEY = 'talentflow-demo-v3'
+const KEY = 'flow-demo-v3'
 
 export function Provider({ children }: { children: ReactNode }) {
   const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 3) return p } } catch { /* ignore */ } return SEED_STATE() })

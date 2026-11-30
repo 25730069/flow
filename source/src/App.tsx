@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import logoIcon from './assets/logo-symbol.svg'
+import logoFlow from './assets/logo-flow.svg'
 import { Bell, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, ClipboardCheck, FileText, Gauge, Home, Lightbulb, Menu, MessageSquareText, Network, RotateCcw, Search, Settings, Sparkles, Target, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
 import { Avatar, Badge, Button, Checkbox, Empty, MoreMenu, toneOf } from './ui'
 import { Chip, Notice } from './kit'
@@ -35,7 +37,7 @@ const allPages = navigation.flatMap((n) => [n.label, ...(n.children ?? [])])
 function Sidebar({ page, role, open, onNavigate, onClose }: { page: string; role: Role; open: boolean; onNavigate: (label: string) => void; onClose: () => void }) {
   return (
     <aside className={`sidebar ${open ? 'mobile-open' : ''}`}>
-      <div className="brand"><div className="brand-mark"><Sparkles size={19} strokeWidth={2.4} /></div><div className="brand-name">TALENT FLOW</div><button type="button" className="sidebar-close" aria-label="메뉴 닫기" onClick={onClose}><X size={18} /></button></div>
+      <div className="brand"><img className="brand-logo-img" src={logoFlow} alt="flow" /><button type="button" className="sidebar-close" aria-label="메뉴 닫기" onClick={onClose}><X size={18} /></button></div>
       <nav className="sidebar-nav" aria-label="주요 메뉴">
         {navigation.filter((i) => roleMenu[role].includes(i.label)).map((item) => {
           const Icon = item.icon

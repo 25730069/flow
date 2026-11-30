@@ -179,7 +179,7 @@ export function MailPage() {
   const [saving, setSaving] = useState('')
   const editRef = useRef<HTMLDivElement>(null)
   const job = cand ? jobOf(s, cand.jobId) : undefined
-  const fill = (t: string) => t.replaceAll('#후보자', cand?.name ?? '').replaceAll('#회사', 'TALENT FLOW').replaceAll('#채용공고', job?.title ?? '').replaceAll('#전형단계', cand?.stage ?? '')
+  const fill = (t: string) => t.replaceAll('#후보자', cand?.name ?? '').replaceAll('#회사', 'flow').replaceAll('#채용공고', job?.title ?? '').replaceAll('#전형단계', cand?.stage ?? '')
   const toHtml = (t: string) => t.split('\n').map((l) => `<p>${l.replace(/#(후보자|회사|채용공고|전형단계)/g, '<span class="variable-inline">#$1</span>') || '<br>'}</p>`).join('')
   const load = (t: MailTpl) => { setTplId(t.id); setSubject(t.subject); setBody(t.body); if (editRef.current) editRef.current.innerHTML = toHtml(t.body); setMenu(false) }
   useEffect(() => { if (editRef.current) editRef.current.innerHTML = toHtml(body) }, []) // eslint-disable-line

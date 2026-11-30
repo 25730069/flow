@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import logoIcon from './assets/logo-symbol.svg'
 import { ArrowRight, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, CircleAlert, ClipboardCheck, Clock3, FileCheck2, FileText, Laptop, Link2, Mail, MessageSquareText, Plus, ShieldCheck, Sparkles, Target, Trash2, UserCheck, UserPlus, Users, ChevronRight, PenLine } from 'lucide-react'
 import { Avatar, Badge, Button, Drawer, Empty, Field, Modal, MoreMenu, Select, Toggle, toneOf } from './ui'
 import { TODAY, addActivity, addDays, addRec, candOf, diffDays, genFirstTasks, jobOf, joinerPhase, joinerProgress, md, memberOf, nowStamp, uid, useApp, ymd, type FirstTask, type Joiner } from './store'
@@ -244,7 +245,7 @@ export function JoinerMobile() {
       <div className="mobile-stage">
         <div className="phone-frame">
           <div className="phone-status"><span>9:41</span><span>● ● ▰</span></div>
-          <div className="mobile-app-head"><div className="brand-mark"><Sparkles size={16} /></div><button type="button" aria-label="알림" onClick={() => toast('새 알림이 없어요.')}><Mail size={19} /><i /></button></div>
+          <div className="mobile-app-head"><div className="brand-mark"><img src={logoIcon} alt="" /></div><button type="button" aria-label="알림" onClick={() => toast('새 알림이 없어요.')}><Mail size={19} /><i /></button></div>
           <div className="mobile-greeting"><span>입사 {dayLabel(j)}</span><strong>{j.name}님, 좋은 아침이에요</strong><p>오늘도 팀과 한 걸음 더 가까워져요.</p></div>
           <div className="ninety-progress"><div><span>90일 온보딩</span><strong>{pct}%</strong></div><div><i style={{ width: `${pct}%` }} /></div><small>{dayLabel(j)} · 남은 기간 {Math.max(0, 90 - days)}일</small></div>
           <section className="mobile-section"><div className="mobile-section-head"><strong>오늘 할 일</strong><Badge>{mine.length}개</Badge></div>{mine.length === 0 && <small style={{ color: 'var(--text-muted)', padding: 10 }}>할 일이 없어요.</small>}{mine.map((c) => <button type="button" className="mobile-todo" key={c.id} onClick={() => upd((x) => { const k = x.checklist.find((y) => y.id === c.id)!; k.status = k.status === '완료' ? '대기' : '완료' })}><span className={c.status === '완료' ? 'checked' : ''}>{c.status === '완료' && <Check size={13} />}</span><strong>{c.task}</strong><ChevronRight size={15} /></button>)}</section>
