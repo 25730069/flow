@@ -195,7 +195,7 @@ export function SettingsPage() {
   const recNames = { consent: '동의 기록', view: '열람 기록', del: '삭제 요청', ai: 'AI 확정 이력' }
   const recs = s.rec[rec]
   const exportJson = () => { const b = new Blob([JSON.stringify(s, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'flow-demo-data.json'; a.click(); toast('데이터를 내보냈어요.') }
-  const importJson = (f: File | undefined) => { if (!f) return; f.text().then((t) => { try { const d = JSON.parse(t); if (d.v !== 6) throw new Error(); localStorage.setItem('flow-demo-v3', t); window.location.reload() } catch { toast('올바른 데이터 파일이 아니에요.') } }) }
+  const importJson = (f: File | undefined) => { if (!f) return; f.text().then((t) => { try { const d = JSON.parse(t); if (d.v !== 7) throw new Error(); localStorage.setItem('flow-demo-v3', t); window.location.reload() } catch { toast('올바른 데이터 파일이 아니에요.') } }) }
   const navs: [string, React.ElementType, string][] = [['권한', ShieldCheck, '역할별 기능 접근'], ['데이터 기록', History, '동의·열람·삭제·AI 이력'], ['데이터 관리', FolderOpen, '내보내기·가져오기·초기화']]
   return (
     <main className="main-content people-page">

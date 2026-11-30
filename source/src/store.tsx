@@ -54,10 +54,11 @@ export type Cand = {
   id: string; name: string; jobId: string; stage: string; status: 'active' | 'ended' | 'pool'; result?: string; endReason?: string; endDate?: string
   email: string; evaluators: string[]; evals: Evaluation[]; seedScore: number | null; evalDone: number; memo: number; appliedAt: string
   evidence: Evidence[]; guided: string; activity: Activity[]; resumeFile: string; answers: { q: string; a: string }[]; portfolio: string
-  poolTags: string[]; recontact: string; poolNote: string; converted?: string; deleted?: boolean; sentFirstMail?: boolean
+  poolTags: string[]; recontact: string; poolNote: string; converted?: string; deleted?: boolean; sentFirstMail?: boolean; picks?: string[]
   files?: CandFile[]; source?: string; consent?: boolean; late?: boolean; dup?: boolean
 }
-export type Interview = { id: string; candId: string; stage: string; round?: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean }
+export type Interview = { id: string; candId: string; stage: string; round?: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean; gcal?: boolean; mailed?: boolean; meet?: string }
+export type GCal = { connected: boolean; account: string; autoInvite: boolean; autoMail: boolean; syncBusy: boolean }
 export type Offer = { id: string; candId: string; salary: number; startDate: string; level: string; probation: string; letter: string; approvals: { team: '대기' | '승인'; hr: '대기' | '승인' }; status: '작성' | '승인 대기' | '승인 완료' | '발송됨' | '열람' | '수락' | '거절' | '만료'; sentAt?: string; acceptedAt?: string }
 export type TplItem = { id: string; name: string; desc: string }
 export type EvalTemplate = { id: string; name: string; items: TplItem[]; used: boolean }
@@ -94,7 +95,7 @@ export type State = {
   v: number; role: Role
   jobs: Job[]; cands: Cand[]; interviews: Interview[]; offers: Offer[]; templates: EvalTemplate[]; mailTpls: MailTpl[]; mailRules: MailRule[]; site: SiteCfg; inbox: Incoming[]; sources: Source[]
   joiners: Joiner[]; tasks: FirstTask[]; obTpls: ObTpl[]; docSettings: { name: string; required: boolean }[]
-  leaves: Leave[]
+  leaves: Leave[]; gcal: GCal
   members: Member[]; goals: Goal[]; oneOnOnes: Record<string, OneOnOne>; meetings: Meeting[]; todos: Todo[]
   org: OrgNode; orgChanges: OrgChange[]; perms: boolean[][]
   rec: { consent: Rec[]; view: Rec[]; del: Rec[]; ai: Rec[] }
@@ -405,11 +406,11 @@ const SEED_REC = () => ({
 })
 
 export const SEED_STATE = (): State => ({
-  v: 6, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
+  v: 7, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
   inbox: SEED_INBOX.map((x) => ({ ...x })), sources: SEED_SOURCES.map((x) => ({ ...x })),
   site: { published: true, url: 'our-team.careers', intro: '우리는 복잡한 업무를 더 단순하고 즐겁게 만드는 팀입니다.', copyIdx: 0, copies: ['좋은 동료와 함께, 일의 다음 장을 만듭니다.', '당신의 가능성이 팀의 성장이 되는 곳.', '더 나은 일의 방식을 함께 설계해요.'] },
   joiners: SEED_JOINERS(), tasks: SEED_TASKS(), obTpls: OB_TPLS, docSettings: DOCS.map((name, i) => ({ name, required: i < 3 })),
-  leaves: SEED_LEAVES.map((l) => ({ ...l })), members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
+  leaves: SEED_LEAVES.map((l) => ({ ...l })), gcal: { connected: false, account: '', autoInvite: true, autoMail: true, syncBusy: true }, members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
   rec: SEED_REC(), feed: [
     { id: 'f1', text: '신유나님이 오퍼를 수락했어요. 구성원 초대를 진행해 주세요.', at: '2026-11-12 09:14', to: '지원자' },
     { id: 'f2', text: '이준호님이 김서윤님의 면접 평가를 제출했어요.', at: '2026-11-12 10:24', to: '지원자' },
@@ -459,10 +460,10 @@ type Ctx = {
 }
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
-const KEY = 'flow-demo-v6'
+const KEY = 'flow-demo-v7'
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 6) return p } } catch { /* ignore */ } return SEED_STATE() })
+  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 7) return p } } catch { /* ignore */ } return SEED_STATE() })
   const [route, setRoute] = useState<Route>(parseHash)
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
   const sRef = useRef(s); sRef.current = s
@@ -600,10 +601,10 @@ export const leaveOn = (s: State, name: string, date: string) => s.leaves.find((
 export const blocksOf = (s: State, name: string, date: string, ignoreIv?: string): Block[] => {
   const out: Block[] = []
   const lv = leaveOn(s, name, date)
-  if (lv && (lv.type === '연차' || lv.type === '교육')) out.push({ kind: '휴가', title: lv.type, from: 0, to: 24 * 60 })
-  else if (lv && lv.type === '반차') out.push({ kind: '휴가', title: '반차', from: 9 * 60, to: 14 * 60 })
+  if (s.gcal.syncBusy && lv && (lv.type === '연차' || lv.type === '교육')) out.push({ kind: '휴가', title: lv.type, from: 0, to: 24 * 60 })
+  else if (s.gcal.syncBusy && lv && lv.type === '반차') out.push({ kind: '휴가', title: '반차', from: 9 * 60, to: 14 * 60 })
   s.interviews.filter((i) => i.id !== ignoreIv && !i.done && i.date === date && i.interviewers.includes(name)).forEach((i) => out.push({ kind: '면접', title: `${candOf(s, i.candId)?.name ?? ''} ${i.round ?? i.stage}`, from: mins(i.time), to: mins(i.time) + i.dur }))
-  s.meetings.filter((m) => m.date === date && m.attendees.includes(name)).forEach((m) => out.push({ kind: '미팅', title: m.title, from: mins(m.time), to: mins(m.time) + m.dur }))
+  if (s.gcal.syncBusy) s.meetings.filter((m) => m.date === date && m.attendees.includes(name)).forEach((m) => out.push({ kind: '미팅', title: m.title, from: mins(m.time), to: mins(m.time) + m.dur }))
   return out
 }
 /* 모든 면접관이 비어 있는 시간 후보 (평일 10~18시, 30분 단위) */
@@ -620,3 +621,5 @@ export const suggestSlots = (s: State, who: string[], dur: number, ignoreIv?: st
   }
   return out
 }
+
+export const fillVars = (st: State, c: Cand | undefined, t: string) => c ? t.replaceAll('#후보자', c.name).replaceAll('#회사', 'flow').replaceAll('#채용공고', st.jobs.find((j) => j.id === c.jobId)?.title ?? '').replaceAll('#전형단계', c.stage) : t

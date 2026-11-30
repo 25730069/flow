@@ -6,14 +6,15 @@ export const TEAM_BUDDY: Record<string, string> = { 플랫폼팀: '장예림', �
 export const nextStage = (stage: string) => { const i = STAGES.indexOf(stage); return STAGES[Math.min(STAGES.length - 1, i + 1)] }
 
 /** 전형 단계 이동 (자동 메일 규칙·활동 기록 포함) */
-export function moveCand(d: State, id: string, to: string, by = '담당자') {
+export function moveCand(d: State, id: string, to: string, by = '담당자', opts?: { mail?: boolean; tpl?: string }) {
   const c = candOf(d, id); if (!c) return
   const from = c.stage
   if (from === to) return
   c.stage = to
   c.evalDone = 0; c.evals = c.evals.filter((e) => e.stage !== to)
   addActivity(c, '단계 이동', `${by}님이 ${from} → ${to} 단계로 옮겼어요.`)
-  const rule = d.mailRules.find((r) => r.on && r.from === from && (r.to === to || (r.to === '불합격' && to === '불합격')))
+  if (opts?.tpl) { const tp = d.mailTpls.find((t) => t.id === opts.tpl); d.feed.unshift({ id: uid('f'), text: `${c.name}님에게 “${tp?.name}” 메일을 보냈어요.`, at: nowStamp(), to: '메일' }); addActivity(c, '메일', `메일 발송: ${tp?.name}`) }
+  const rule = opts?.mail === false || opts?.tpl ? undefined : d.mailRules.find((r) => r.on && r.from === from && (r.to === to || (r.to === '불합격' && to === '불합격')))
   if (rule) {
     const tpl = d.mailTpls.find((t) => t.id === rule.tpl)
     d.feed.unshift({ id: uid('f'), text: `${c.name}님에게 자동 메일 “${tpl?.name}”이 ${rule.delay ? `${rule.delay}시간 뒤` : '즉시'} 발송돼요.`, at: nowStamp(), to: '메일' })
@@ -41,11 +42,41 @@ export function addToPool(d: State, id: string, tags: string[], recontact: strin
   addActivity(c, '인재풀', '인재풀에 보관했어요.')
 }
 
-export function addInterview(d: State, iv: Omit<Interview, 'id'>) {
-  const id = uid('iv'); d.interviews.push({ ...iv, id })
+export type IvAuto = { mail?: boolean; gcal?: boolean }
+/** 면접 확정: 구글 캘린더 일정 생성(참석자 초대) + 후보자 안내 메일을 한 번에 자동 처리 */
+export function addInterview(d: State, iv: Omit<Interview, 'id'>, auto?: IvAuto) {
+  const id = uid('iv')
+  const cal = (auto?.gcal ?? d.gcal.autoInvite) && d.gcal.connected
+  const mail = auto?.mail ?? d.gcal.autoMail
+  const meet = /meet/i.test(iv.location) ? `meet.google.com/${id.slice(-3)}-${id.slice(-6, -3)}-flw` : undefined
+  d.interviews.push({ ...iv, id, gcal: cal, mailed: mail, meet })
   const c = candOf(d, iv.candId)
-  if (c) { addActivity(c, '면접', `${iv.round ?? iv.stage} 일정이 ${mdw(iv.date)} ${iv.time}에 잡혔어요.`); iv.interviewers.forEach((n) => { if (!c.evaluators.includes(n)) c.evaluators.push(n) }) }
-  d.feed.unshift({ id: uid('f'), text: `${c?.name}님 ${iv.round ?? iv.stage} 일정이 확정됐어요 (${mdw(iv.date)} ${iv.time}).`, at: nowStamp(), to: '면접 일정' })
+  const label = iv.round ?? iv.stage
+  if (c) {
+    addActivity(c, '면접', `${label} 일정이 ${mdw(iv.date)} ${iv.time}에 잡혔어요.`)
+    iv.interviewers.forEach((n) => { if (!c.evaluators.includes(n)) c.evaluators.push(n) })
+    if (mail) addActivity(c, '메일', `면접 일정 안내 메일을 자동 발송했어요${cal ? ' (캘린더 초대 포함)' : ''}.`)
+  }
+  d.feed.unshift({ id: uid('f'), text: `${c?.name}님 ${label} 일정이 확정됐어요 (${mdw(iv.date)} ${iv.time}).`, at: nowStamp(), to: '면접 일정' })
+  if (cal) d.feed.unshift({ id: uid('f'), text: `구글 캘린더에 “${c?.name} ${label}”을 등록하고 면접관 ${iv.interviewers.length}명을 초대했어요.`, at: nowStamp(), to: '면접 일정' })
+  if (mail) d.feed.unshift({ id: uid('f'), text: `${c?.name}님에게 면접 일정 안내 메일을 보냈어요.`, at: nowStamp(), to: '메일' })
+}
+/** 일정 변경 시에도 캘린더·후보자 메일을 자동 갱신 */
+export function updateInterview(d: State, id: string, patch: Partial<Interview>, auto?: IvAuto) {
+  const i = d.interviews.find((x) => x.id === id); if (!i) return
+  const moved = (patch.date && patch.date !== i.date) || (patch.time && patch.time !== i.time)
+  Object.assign(i, patch)
+  const c = candOf(d, i.candId)
+  const mail = auto?.mail ?? d.gcal.autoMail
+  if (moved && c) {
+    if (i.gcal) d.feed.unshift({ id: uid('f'), text: `구글 캘린더 일정을 ${mdw(i.date)} ${i.time}로 변경했어요.`, at: nowStamp(), to: '면접 일정' })
+    if (mail) { i.mailed = true; addActivity(c, '메일', `면접 일정 변경 안내 메일을 자동 발송했어요.`); d.feed.unshift({ id: uid('f'), text: `${c.name}님에게 일정 변경 안내 메일을 보냈어요.`, at: nowStamp(), to: '메일' }) }
+  }
+}
+export function resendIvMail(d: State, id: string) {
+  const i = d.interviews.find((x) => x.id === id); const c = i && candOf(d, i.candId); if (!i || !c) return
+  i.mailed = true; addActivity(c, '메일', '면접 일정 안내 메일을 다시 보냈어요.')
+  d.feed.unshift({ id: uid('f'), text: `${c.name}님에게 면접 일정 안내 메일을 다시 보냈어요.`, at: nowStamp(), to: '메일' })
 }
 
 export function submitEval(d: State, candId: string, ev: Omit<Cand['evals'][number], 'id' | 'at'>) {
