@@ -20,7 +20,9 @@ export function Button({
   )
 }
 
+import profilePhoto from './assets/profile.png'
 export function Avatar({ name, tone = 'indigo' }: { name: string; tone?: string }) {
+  if (name === '최유진') return <div className={`avatar avatar-${tone} avatar-photo`}><img src={profilePhoto} alt={name} /></div>
   return <div className={`avatar avatar-${tone}`}>{name.slice(-2)}</div>
 }
 
@@ -156,3 +158,23 @@ export function TagInput({ values, onChange, placeholder }: { values: string[]; 
 }
 
 export const fmtWon = (n: number) => n.toLocaleString('ko-KR') + '원'
+
+export function FilterMenu({ label, value, options, onChange }: { label: string; value: string; options: string[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const h = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', h)
+    return () => document.removeEventListener('mousedown', h)
+  }, [open])
+  return (
+    <div className="tf-menu-wrap" ref={ref}>
+      <button type="button" className="filter-button" style={value ? { color: 'var(--text-strong)', borderColor: 'var(--primary)' } : undefined} onClick={() => setOpen(!open)}>{value || label}<ChevronDown size={13} /></button>
+      {open && <div className="tf-menu" style={{ right: 'auto', left: 0 }}>
+        <button type="button" onClick={() => { setOpen(false); onChange('') }}>전체</button>
+        {options.map((o) => <button type="button" key={o} onClick={() => { setOpen(false); onChange(o) }}>{o}{o === value ? ' ✓' : ''}</button>)}
+      </div>}
+    </div>
+  )
+}
