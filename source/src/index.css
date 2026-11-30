@@ -1723,3 +1723,10 @@ html, body { overflow-x: hidden; }
 .job-scope-select { position: relative; }
 .job-scope-select select { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
 .assignment-options label { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+
+.spin { animation: tf-spin 0.9s linear infinite; }
+@keyframes tf-spin { to { transform: rotate(360deg); } }
+.doc-tabs { display: flex; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
+.doc-tabs button { padding: 4px 10px; border-radius: 14px; border: 1px solid var(--border); background: white; font-size: 11px; color: var(--text-muted); }
+.doc-tabs button.active { background: var(--primary-soft); border-color: var(--primary); color: var(--primary); font-weight: 700; }
+.doc-tabs button:disabled { opacity: .45; }

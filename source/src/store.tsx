@@ -22,7 +22,26 @@ export const ROLES: Role[] = ['HR 담당자', '채용 담당자', '팀장', '구
 export const ROLE_USER: Record<Role, string> = { 'HR 담당자': '김하린', '채용 담당자': '박다은', 팀장: '정하늘', 구성원: '최유진' }
 export const STAGES = ['지원 접수', '서류 평가', '온라인 코딩 테스트', '테크 인터뷰', '피어 인터뷰', '컬처핏', '처우 협의', '최종 합격']
 
-export type Job = { id: string; title: string; team: string; type: string; owner: string; location: string; deadline: string; public: boolean; favorite: boolean; open: boolean; duties: string[]; skills: string[]; intro: string; stages: string[]; group: string }
+export type JobStatus = '승인 대기' | '공고 준비' | '접수 중' | '접수 마감' | '종료'
+export const JOB_STATUS: JobStatus[] = ['승인 대기', '공고 준비', '접수 중', '접수 마감', '종료']
+export type Preset = '인턴형' | '신입형' | '경력형'
+export const PRESETS: Record<Preset, { desc: string; weights: [string, number][] }> = {
+  인턴형: { desc: '경력보다 학습 가능성과 과제 수행을 더 봅니다.', weights: [['학습 가능성', 40], ['과제·포트폴리오', 40], ['협업 태도', 20]] },
+  신입형: { desc: '기본기와 성장 가능성을 균형 있게 봅니다.', weights: [['직무 기본기', 40], ['프로젝트 경험', 35], ['성장 가능성', 25]] },
+  경력형: { desc: '실제 수행한 업무와 성과의 근거를 가장 크게 봅니다.', weights: [['수행 경험·성과', 50], ['문제 해결', 30], ['협업·리딩', 20]] },
+}
+export type JobHist = { at: string; text: string; by: string }
+export type Job = {
+  id: string; title: string; team: string; type: string; owner: string; location: string; deadline: string; public: boolean; favorite: boolean; open: boolean; duties: string[]; skills: string[]; intro: string; stages: string[]; group: string
+  status: JobStatus; preset: Preset; period: string; headcount: number; reason: string; requestedBy: string; approvedBy: string
+  posting: string; postingConfirmed: boolean; channels: string[]; link: string; startAt: string; history: JobHist[]
+}
+export const syncJob = (j: Job) => { j.public = j.status === '접수 중'; j.open = j.status !== '종료' }
+export const addJobHist = (j: Job, text: string, by: string) => { j.history.unshift({ at: nowStamp(), text, by }) }
+export type FileKind = '이력서' | '포트폴리오' | '자기소개서'
+export type CandFile = { kind: FileKind; name: string }
+export type Incoming = { id: string; name: string; email: string; jobId: string; source: string; files: CandFile[]; consent: boolean; receivedAt: string }
+export type Source = { id: string; name: string; on: boolean; last: string; desc: string }
 export type Rubric = { label: string; score: number; note: string }
 export type Evaluation = { id: string; evaluator: string; role: string; verdict: '추천' | '보류' | '비추천'; score: number; comment: string; rubric: Rubric[]; stage: string; at: string }
 export type Evidence = { id: string; tag: string; text: string; source: string; confirmed: boolean; picked: boolean }
@@ -32,6 +51,7 @@ export type Cand = {
   email: string; evaluators: string[]; evals: Evaluation[]; seedScore: number | null; evalDone: number; memo: number; appliedAt: string
   evidence: Evidence[]; guided: string; activity: Activity[]; resumeFile: string; answers: { q: string; a: string }[]; portfolio: string
   poolTags: string[]; recontact: string; poolNote: string; converted?: string; deleted?: boolean; sentFirstMail?: boolean
+  files?: CandFile[]; source?: string; consent?: boolean; late?: boolean; dup?: boolean
 }
 export type Interview = { id: string; candId: string; stage: string; date: string; time: string; dur: number; interviewers: string[]; location: string; done?: boolean }
 export type Offer = { id: string; candId: string; salary: number; startDate: string; level: string; probation: string; letter: string; approvals: { team: '대기' | '승인'; hr: '대기' | '승인' }; status: '작성' | '승인 대기' | '승인 완료' | '발송됨' | '열람' | '수락' | '거절' | '만료'; sentAt?: string; acceptedAt?: string }
@@ -66,7 +86,7 @@ export type SiteCfg = { published: boolean; url: string; intro: string; copyIdx:
 
 export type State = {
   v: number; role: Role
-  jobs: Job[]; cands: Cand[]; interviews: Interview[]; offers: Offer[]; templates: EvalTemplate[]; mailTpls: MailTpl[]; mailRules: MailRule[]; site: SiteCfg
+  jobs: Job[]; cands: Cand[]; interviews: Interview[]; offers: Offer[]; templates: EvalTemplate[]; mailTpls: MailTpl[]; mailRules: MailRule[]; site: SiteCfg; inbox: Incoming[]; sources: Source[]
   joiners: Joiner[]; tasks: FirstTask[]; obTpls: ObTpl[]; docSettings: { name: string; required: boolean }[]
   members: Member[]; goals: Goal[]; oneOnOnes: Record<string, OneOnOne>; meetings: Meeting[]; todos: Todo[]
   org: OrgNode; orgChanges: OrgChange[]; perms: boolean[][]
@@ -124,18 +144,43 @@ const DUTIES: Record<string, string[]> = {
   sa: ['엔터프라이즈 신규 고객 발굴', '제안·협상 및 계약 체결', '고객 온보딩 가이드 개선'],
   da: ['제품 성장 지표 분석', '실험 설계와 결과 해석', '의사결정용 대시보드 구축'],
 }
-const mkJob = (id: string, title: string, team: string, group: string, owner: string, pub: boolean, fav: boolean): Job => ({
-  id, title, team, group, type: '정규직', owner, location: '서울 · 하이브리드', deadline: '2026-12-20', public: pub, favorite: fav, open: true, duties: DUTIES[FAMILY(title)], skills: RUBRIC[FAMILY(title)].slice(0, 2),
-  intro: `${team}은 안정적이고 확장 가능한 제품 기반을 만들어 고객과 동료의 성장을 돕습니다.`, stages: [...STAGES],
-})
+const mkJob = (id: string, title: string, team: string, group: string, owner: string, pub: boolean, fav: boolean, x: Partial<Job> = {}): Job => {
+  const type = x.type ?? '정규직'
+  const j: Job = {
+    id, title, team, group, type, owner, location: '서울 · 하이브리드', deadline: '2026-12-20', public: pub, favorite: fav, open: true, duties: DUTIES[FAMILY(title)], skills: RUBRIC[FAMILY(title)].slice(0, 2),
+    intro: `${team}은 안정적이고 확장 가능한 제품 기반을 만들어 고객과 동료의 성장을 돕습니다.`, stages: [...STAGES],
+    status: '접수 중', preset: type === '인턴' ? '인턴형' : '경력형', period: '', headcount: 1, reason: '충원', requestedBy: owner, approvedBy: '정하늘',
+    posting: `${title}_공고.png`, postingConfirmed: true, channels: ['자사 홈페이지 채용', '채용 사이트'], link: `https://careers.our-team.example/jobs/${id}`, startAt: '2026-10-26',
+    history: [{ at: '10.20 10:00', text: '채용 요청을 승인했어요.', by: '정하늘' }, { at: '10.26 09:30', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: owner }], ...x,
+  }
+  syncJob(j); return j
+}
 const SEED_JOBS: Job[] = [
   mkJob('j-be', '백엔드 엔지니어', '플랫폼팀', '엔지니어링', '김하린', true, true),
   mkJob('j-pe', 'Product Engineer', '플랫폼팀', '엔지니어링', '박다은', true, false),
   mkJob('j-de', '프로덕트 디자이너', '그로스팀', '디자인', '박다은', true, false),
-  mkJob('j-sa', 'B2B 세일즈 매니저', '영업1팀', '세일즈', '한민재', false, false),
+  mkJob('j-sa', 'B2B 세일즈 매니저', '영업1팀', '세일즈', '한민재', false, false, { status: '공고 준비', posting: '', postingConfirmed: false, channels: [], link: '', history: [{ at: '11.10 14:20', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
   mkJob('j-fe', '프론트엔드 엔지니어', '플랫폼팀', '엔지니어링', '김하린', true, false),
-  mkJob('j-da', '데이터 분석가', '플랫폼팀', '데이터', '김하린', true, false),
+  mkJob('j-da', '데이터 분석가', '플랫폼팀', '데이터', '김하린', true, false, { status: '접수 마감', deadline: '2026-11-05', history: [{ at: '11.06 00:00', text: '마감일이 지나 접수를 자동으로 마감했어요.', by: '시스템' }, { at: '10.26 09:30', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: '김하린' }, { at: '10.20 10:00', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
+  mkJob('j-in', '프로덕트 디자이너 인턴', '그로스팀', '디자인', '박다은', true, false, { type: '인턴', deadline: '2026-12-06', period: '2027.01.04 ~ 2027.02.26 (8주)', headcount: 2, reason: '겨울 인턴십 · 정규 전환 검토', startAt: '2026-11-09', history: [{ at: '11.09 09:10', text: '외부 채널 게시를 확인하고 접수를 시작했어요.', by: '박다은' }, { at: '11.04 16:00', text: '채용 요청을 승인했어요.', by: '정하늘' }] }),
+  mkJob('j-ds', '데이터 엔지니어', '플랫폼팀', '데이터', '김하린', false, false, { status: '승인 대기', posting: '', postingConfirmed: false, channels: [], link: '', startAt: '', approvedBy: '', headcount: 1, reason: '데이터 파이프라인 확장', history: [{ at: '11.11 17:40', text: '채용 요청을 제출했어요.', by: '김하린' }] }),
 ]
+
+const NEW_APPLICANTS = ['서하은', '정민규', '윤채아', '강태오', '조예린', '송유진', '배도현']
+export const SEED_INBOX: Incoming[] = [
+  { id: 'in1', name: '한소율', email: 'hansoyul@email.com', jobId: 'j-in', source: '자사 홈페이지 채용', files: [{ kind: '이력서', name: '한소율_이력서.pdf' }, { kind: '포트폴리오', name: '한소율_포트폴리오.pdf' }, { kind: '자기소개서', name: '한소율_자기소개서.pdf' }], consent: true, receivedAt: '2026-11-12 08:40' },
+  { id: 'in2', name: '임도윤', email: 'imdoyun@email.com', jobId: 'j-in', source: '자사 홈페이지 채용', files: [{ kind: '이력서', name: '임도윤_이력서.pdf' }, { kind: '포트폴리오', name: '임도윤_포트폴리오.pdf' }], consent: true, receivedAt: '2026-11-12 09:05' },
+  { id: 'in3', name: '오지안', email: 'ojian@email.com', jobId: 'j-de', source: '채용 사이트', files: [{ kind: '이력서', name: '오지안_이력서.pdf' }, { kind: '포트폴리오', name: '오지안_포트폴리오.pdf' }, { kind: '자기소개서', name: '오지안_자기소개서.pdf' }], consent: true, receivedAt: '2026-11-12 09:22' },
+  { id: 'in4', name: '김서윤', email: 'seoyun.kim@email.com', jobId: 'j-be', source: '채용 사이트', files: [{ kind: '이력서', name: '김서윤_이력서_최신.pdf' }], consent: true, receivedAt: '2026-11-12 07:58' },
+  { id: 'in5', name: '백승호', email: 'baekseungho@email.com', jobId: 'j-da', source: '자사 홈페이지 채용', files: [{ kind: '이력서', name: '백승호_이력서.pdf' }, { kind: '자기소개서', name: '백승호_자기소개서.pdf' }], consent: true, receivedAt: '2026-11-12 08:12' },
+  { id: 'in6', name: '문지후', email: 'moonjihoo@email.com', jobId: 'j-de', source: '채용 사이트', files: [{ kind: '이력서', name: '문지후_이력서.pdf' }, { kind: '포트폴리오', name: '문지후_포트폴리오.pdf' }], consent: false, receivedAt: '2026-11-12 09:40' },
+]
+export const SEED_SOURCES: Source[] = [
+  { id: 'sr1', name: '자사 홈페이지 채용', on: true, last: '11.12 09:30', desc: '회사 채용 홈페이지에서 접수된 지원서를 가져옵니다.' },
+  { id: 'sr2', name: '채용 사이트', on: true, last: '11.12 09:30', desc: '외부 채용 플랫폼의 지원서를 가져옵니다.' },
+  { id: 'sr3', name: '파일 직접 업로드', on: true, last: '-', desc: '메일 등으로 받은 서류를 담당자가 직접 올립니다.' },
+]
+export const newApplicant = (i: number, jobId: string): Incoming => { const name = NEW_APPLICANTS[i % NEW_APPLICANTS.length]; return { id: uid('in'), name, email: `${name}${i}@email.com`, jobId, source: i % 2 ? '채용 사이트' : '자사 홈페이지 채용', files: [{ kind: '이력서', name: `${name}_이력서.pdf` }, { kind: '포트폴리오', name: `${name}_포트폴리오.pdf` }, { kind: '자기소개서', name: `${name}_자기소개서.pdf` }], consent: true, receivedAt: `${TODAY} ${new Date().toTimeString().slice(0, 5)}`} }
 
 const capEvidence = (job: Job, c: Pick<Cand, 'evals'>): Evidence[] => {
   const keys = CAP_KEYS[FAMILY(job.title)]
@@ -331,9 +376,9 @@ const SEED_ORG_CHANGES: OrgChange[] = [
   { id: 'oc3', type: '구성원 이동', parent: 'Growth Group', name: '', member: '박지민', date: '2026-09-01', status: '적용', text: 'Product Group → Growth Group' },
 ]
 
-const PERMS = ['채용 근거 보기', 'AI 제안 확정', '원온원 메모 보기', '업무 배정', '구성원 평가 보기', '조직 설정 변경']
+const PERMS = ['채용 근거 보기', 'AI 제안 확정', '원온원 메모 보기', '업무 배정', '구성원 평가 보기', '조직 설정 변경', '채용 요청 승인', '공고 마감·재오픈']
 export const PERM_NAMES = PERMS
-const SEED_PERMS = [[true, true, true, false], [true, true, true, false], [true, false, true, false], [true, false, true, false], [true, false, true, true], [true, false, false, false]]
+const SEED_PERMS = [[true, true, true, false], [true, true, true, false], [true, false, true, false], [true, false, true, false], [true, false, true, true], [true, false, false, false], [true, false, true, false], [true, true, false, false]]
 
 const SEED_REC = () => ({
   consent: [{ id: 'rc1', who: '박지민', what: '입사자 개인정보 수집', at: '2026-10-20 14:32', state: '동의 완료' }, { id: 'rc2', who: '김서윤', what: '지원자 채용 자료 보관', at: '2026-11-02 09:18', state: '동의 완료' }, { id: 'rc3', who: '최유진', what: '역량 프로필 활용', at: '2026-06-12 16:40', state: '동의 완료' }],
@@ -343,7 +388,8 @@ const SEED_REC = () => ({
 })
 
 export const SEED_STATE = (): State => ({
-  v: 3, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
+  v: 4, role: 'HR 담당자', jobs: SEED_JOBS.map((j) => ({ ...j })), cands: SEED_CANDS(), interviews: SEED_INTERVIEWS, offers: SEED_OFFERS, templates: SEED_TEMPLATES, mailTpls: SEED_MAIL_TPLS, mailRules: SEED_MAIL_RULES,
+  inbox: SEED_INBOX.map((x) => ({ ...x })), sources: SEED_SOURCES.map((x) => ({ ...x })),
   site: { published: true, url: 'our-team.careers', intro: '우리는 복잡한 업무를 더 단순하고 즐겁게 만드는 팀입니다.', copyIdx: 0, copies: ['좋은 동료와 함께, 일의 다음 장을 만듭니다.', '당신의 가능성이 팀의 성장이 되는 곳.', '더 나은 일의 방식을 함께 설계해요.'] },
   joiners: SEED_JOINERS(), tasks: SEED_TASKS(), obTpls: OB_TPLS, docSettings: DOCS.map((name, i) => ({ name, required: i < 3 })),
   members: SEED_MEMBERS(), goals: SEED_GOALS, oneOnOnes: SEED_ONE, meetings: SEED_MEETINGS, todos: SEED_TODOS, org: SEED_ORG, orgChanges: SEED_ORG_CHANGES, perms: SEED_PERMS.map((r) => [...r]),
@@ -396,10 +442,10 @@ type Ctx = {
 }
 const AppCtx = createContext<Ctx>(null as unknown as Ctx)
 export const useApp = () => useContext(AppCtx)
-const KEY = 'flow-demo-v3'
+const KEY = 'flow-demo-v4'
 
 export function Provider({ children }: { children: ReactNode }) {
-  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 3) return p } } catch { /* ignore */ } return SEED_STATE() })
+  const [s, setS] = useState<State>(() => { try { const raw = localStorage.getItem(KEY); if (raw) { const p = JSON.parse(raw); if (p.v === 4) return p } } catch { /* ignore */ } return SEED_STATE() })
   const [route, setRoute] = useState<Route>(parseHash)
   const [toasts, setToasts] = useState<{ id: number; text: string }[]>([])
   const sRef = useRef(s); sRef.current = s
@@ -426,6 +472,39 @@ export { toneOf }
 
 /* ───────────── "AI" 도우미 (규칙 기반, 오프라인) ───────────── */
 export const aiJd = (title: string, team: string) => ({ intro: `${team}은 ${title} 포지션과 함께 안정적이고 확장 가능한 제품 기반을 만듭니다.`, duties: DUTIES[FAMILY(title)] ?? DUTIES.da, skills: RUBRIC[FAMILY(title)] ?? RUBRIC.da })
+
+/* 외부에서 받은 지원서 → 지원자 프로필 (서류를 읽어 항목을 뽑는 과정은 시연용 규칙 기반) */
+export const parseEvidence = (job: Job, c: { name: string; files: CandFile[] }): Evidence[] => {
+  const keys = CAP_KEYS[FAMILY(job.title)]
+  const has = (k: FileKind) => c.files.find((f) => f.kind === k)?.name
+  const src = [has('포트폴리오') ?? has('이력서'), has('이력서'), has('자기소개서')]
+  return keys.map(([tag, text], i) => {
+    const file = src[i] ?? has('이력서') ?? '서류'
+    const ok = !!text && !!file && (i !== 1 || !!has('포트폴리오'))
+    return { id: uid('e'), tag, text: ok ? text : '', source: `${file} · p.${i + 1}`, confirmed: false, picked: ok }
+  })
+}
+export const importIncoming = (d: State, inc: Incoming) => {
+  const job = jobOf(d, inc.jobId)
+  if (!job) return null
+  const dup = d.cands.find((c) => !c.deleted && c.email.toLowerCase() === inc.email.toLowerCase() && c.jobId === inc.jobId)
+  if (dup) { dup.files = inc.files; addActivity(dup, '지원', `${inc.source}에서 서류를 다시 받았어요. 기존 지원서에 합쳤어요.`); d.inbox = d.inbox.filter((x) => x.id !== inc.id); return dup }
+  const late = job.status === '접수 마감' || job.status === '종료' || inc.receivedAt.slice(0, 10) > job.deadline
+  const id = uid('c-')
+  const name = inc.name
+  const files = inc.files
+  const cand: Cand = {
+    id, name, jobId: job.id, stage: '지원 접수', status: 'active', email: inc.email, evaluators: [], evals: [], seedScore: null, evalDone: 0, memo: 0, appliedAt: TODAY,
+    evidence: parseEvidence(job, { name, files }), guided: job.duties[0] ?? '', resumeFile: files.find((f) => f.kind === '이력서')?.name ?? `${name}_이력서.pdf`,
+    activity: [{ at: nowStamp(), type: '지원', text: `${inc.source}에서 지원서를 가져왔어요. (${files.map((f) => f.kind).join(', ')})` }],
+    answers: files.some((f) => f.kind === '자기소개서') ? [{ q: '지원 동기가 무엇인가요?', a: '(자기소개서 파일에서 추출) 제품과 팀의 성장에 기여할 수 있는 역할에 지원했습니다.' }] : [],
+    portfolio: 'https://example.com', poolTags: [], recontact: '', poolNote: '', files, source: inc.source, consent: inc.consent, late,
+  }
+  d.cands.unshift(cand)
+  d.inbox = d.inbox.filter((x) => x.id !== inc.id)
+  d.feed.unshift({ id: uid('f'), text: `${name}님의 지원서를 가져왔어요. (${job.title} · ${inc.source})`, at: nowStamp(), to: '지원자' })
+  return cand
+}
 
 export const genFirstTasks = (s: State, j: Joiner): FirstTask[] => {
   const job = j.jobId ? jobOf(s, j.jobId) : undefined

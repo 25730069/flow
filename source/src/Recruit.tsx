@@ -1,69 +1,96 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bold, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, Copy, ExternalLink, GripVertical, Globe2, Italic, Link2, List, Monitor, MoreHorizontal, Paperclip, Plus, Send, Sparkles, Star, Trash2, Underline, X } from 'lucide-react'
-import { Avatar, Badge, Button, Confirm, Empty, FilterMenu, Modal, Field, Segmented, Select } from './ui'
-import { STAGES, TODAY, aiCopies, aiJd, addActivity, addDays, candOf, jobOf, mdw, nowStamp, uid, useApp, ymd, type EvalTemplate, type Job, type MailTpl } from './store'
+import { ArrowLeft, ArrowRight, Bold, BriefcaseBusiness, CalendarDays, Check, CheckCircle2, ChevronDown, ChevronRight, CircleAlert, FileText, GripVertical, Italic, Link2, List, MoreHorizontal, Paperclip, Plus, Send, Sparkles, Star, Trash2, Underline, X } from 'lucide-react'
+import { Avatar, Badge, Button, Checkbox, Confirm, Empty, FilterMenu, Modal, Field, Segmented, Select } from './ui'
+import { PRESETS, STAGES, TODAY, aiJd, addActivity, addDays, addJobHist, candOf, jobOf, mdw, nowStamp, syncJob, uid, useApp, ymd, type EvalTemplate, type Job, type JobStatus, type MailTpl, type Preset } from './store'
 
 function PageTitle({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
   return <div className="recruit-heading"><div><div className="greeting">{title}</div><div className="page-subtitle">{description}</div></div>{action}</div>
 }
 
-/* ───────── 공고 ───────── */
-const wizardSteps = ['기본 정보', '직무 내용', '전형 설정', '게시']
+/* ───────── 공고 (요청 → 승인 → 공고 등록 → 외부 게시 정보 → 접수 → 마감) ───────── */
+const wizardSteps = ['채용 요청', '공고 등록', '전형 설정', '외부 게시 정보']
 const allSkills = ['API 설계', '협업', '문제 해결', '시스템 설계', '코드 품질', '커뮤니케이션', '사용자 경험', '데이터 분석', '고객 이해']
 const GROUPS = ['엔지니어링', '디자인', '세일즈', '데이터', '피플']
+const CHANNELS = ['자사 홈페이지 채용', '채용 사이트', '사내 추천', '대학 채용 게시판']
+const STATUS_TONE: Record<string, string> = { '승인 대기': 'warning', '공고 준비': 'neutral', '접수 중': 'indigo', '접수 마감': 'neutral', 종료: 'neutral' }
 
-export function JobWizard({ job, onClose }: { job?: Job; onClose: () => void }) {
+function ReasonModal({ title, subtitle, label, confirmLabel, danger, onClose, onConfirm }: { title: string; subtitle?: string; label: string; confirmLabel: string; danger?: boolean; onClose: () => void; onConfirm: (reason: string) => void }) {
+  const [reason, setReason] = useState('')
+  return (
+    <Modal title={title} subtitle={subtitle} onClose={onClose} actions={<><Button variant="secondary" onClick={onClose}>취소</Button><Button variant={danger ? 'danger' : 'primary'} disabled={reason.trim().length < 2} onClick={() => { onConfirm(reason.trim()); onClose() }}>{confirmLabel}</Button></>}>
+      <Field label={label} required><textarea value={reason} placeholder="예: 내부 일정 변경으로 접수를 앞당겨 마감합니다." onChange={(e) => setReason(e.target.value)} /></Field>
+      <div className="ai-principle"><CircleAlert size={14} /> 사유는 공고 이력에 남아 누가 언제 바꿨는지 확인할 수 있어요.</div>
+    </Modal>
+  )
+}
+
+export function JobWizard({ job, onClose, startStep = 0 }: { job?: Job; onClose: () => void; startStep?: number }) {
   const { s, set, toast, user } = useApp()
-  const [step, setStep] = useState(0)
-  const [aiDraft, setAiDraft] = useState(false)
-  const [copied, setCopied] = useState(false)
-  const [f, setF] = useState<Job>(job ?? { id: uid('j'), title: '', team: '플랫폼팀', group: '엔지니어링', type: '정규직', owner: user, location: '서울 · 하이브리드', deadline: addDays(TODAY, 38), public: true, favorite: false, open: true, duties: [], skills: [], intro: '', stages: ['지원 접수', '서류 평가', '온라인 코딩 테스트', '테크 인터뷰', '피어 인터뷰', '컬처핏', '처우 협의', '최종 합격'] })
+  const isNew = !job
+  const [step, setStep] = useState(startStep)
+  const [extracting, setExtracting] = useState(false)
+  const [f, setF] = useState<Job>(job ? structuredClone(job) : { id: uid('j'), title: '', team: '플랫폼팀', group: '엔지니어링', type: '정규직', owner: user, location: '서울 · 하이브리드', deadline: addDays(TODAY, 38), public: false, favorite: false, open: true, duties: [], skills: [], intro: '', stages: ['지원 접수', '서류 평가', '온라인 코딩 테스트', '테크 인터뷰', '피어 인터뷰', '컬처핏', '처우 협의', '최종 합격'], status: '승인 대기', preset: '경력형', period: '', headcount: 1, reason: '', requestedBy: user, approvedBy: '', posting: '', postingConfirmed: false, channels: [], link: '', startAt: TODAY, history: [] })
   const [dutyText, setDutyText] = useState('')
   const [dragIndex, setDragIndex] = useState<number | null>(null)
-  const introRef = useRef<HTMLDivElement>(null)
+  const [seen, setSeen] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const unlocked = !isNew && f.status !== '승인 대기'
   const toggleSkill = (k: string) => setF((x) => ({ ...x, skills: x.skills.includes(k) ? x.skills.filter((i) => i !== k) : [...x.skills, k] }))
   const dropStage = (target: number) => {
     if (dragIndex === null || dragIndex === target) return
     setF((x) => { const a = [...x.stages]; const [m] = a.splice(dragIndex, 1); a.splice(target, 0, m); return { ...x, stages: a } }); setDragIndex(null)
   }
-  const checks = [f.title.trim().length >= 2 && !!f.deadline, f.duties.length >= 1, f.skills.length >= 1, f.stages.length >= 2]
-  const canNext = step === 0 ? checks[0] : step === 1 ? checks[1] : true
-  const slug = (f.title || 'job').toLowerCase().replace(/[^a-z0-9가-힣]+/g, '-')
-  const save = (pub: boolean) => { set((d) => { d.jobs = d.jobs.filter((j) => j.id !== f.id); d.jobs.unshift({ ...f, intro: introRef.current?.innerText.trim() ? f.intro : f.intro, public: pub }); d.feed.unshift({ id: uid('f'), text: pub ? `공고 “${f.title}”를 게시했어요.` : `공고 “${f.title}”를 임시 저장했어요.`, at: nowStamp(), to: '공고' }) }); toast(pub ? '공고를 게시했어요.' : '임시 저장했어요.'); onClose() }
+  const reqOk = f.title.trim().length >= 2 && f.reason.trim().length >= 2 && f.headcount >= 1 && (f.type !== '인턴' || f.period.trim().length >= 2)
+  const postOk = !!f.posting && f.duties.length >= 1 && f.skills.length >= 1 && f.postingConfirmed
+  const publishChecks = [postOk, f.channels.length >= 1, /^https?:\/\//.test(f.link), !!f.startAt && !!f.deadline && f.deadline >= f.startAt, seen]
+  const write = (next: Job, text: string) => set((d) => { const x = structuredClone(next); syncJob(x); if (text) addJobHist(x, text, user); d.jobs = d.jobs.filter((j) => j.id !== x.id); d.jobs.unshift(x); if (text) d.feed.unshift({ id: uid('f'), text: `공고 “${x.title}”: ${text}`, at: nowStamp(), to: '공고' }) })
+  const submitRequest = () => { write({ ...f, status: '승인 대기' }, '채용 요청을 제출했어요.'); toast('채용 요청을 제출했어요. 승인 후 공고를 등록할 수 있어요.'); onClose() }
+  const startExtract = (name: string) => {
+    setF((x) => ({ ...x, posting: name, postingConfirmed: false })); setExtracting(true)
+    setTimeout(() => { const a = aiJd(f.title || '직무', f.team); setF((x) => ({ ...x, intro: a.intro, duties: a.duties, skills: a.skills })); setExtracting(false); toast('공고 파일에서 직무 내용을 추출했어요. 직접 확인하고 확정해 주세요.') }, 1100)
+  }
+  const saveDraft = () => { write(f, ''); toast('임시 저장했어요.'); onClose() }
+  const finish = () => { const nextStatus = f.status === '접수 마감' || f.status === '종료' ? f.status : '접수 중'; write({ ...f, status: nextStatus }, nextStatus === '접수 중' && f.status !== '접수 중' ? '외부 채널 게시를 확인하고 접수를 시작했어요.' : '공고 정보를 수정했어요.'); toast(nextStatus === '접수 중' ? '접수를 시작했어요. 지원서는 연동에서 가져와요.' : '저장했어요.'); onClose() }
+  const preset = PRESETS[f.preset]
   return (
     <main className="main-content recruitment-page job-wizard-page">
       <button type="button" className="back-link" onClick={onClose}><ArrowLeft size={16} /> 공고 목록</button>
-      <PageTitle title={job ? '공고 수정' : '공고 만들기'} description="지원자가 역할을 명확히 이해하고 평가까지 일관되게 이어지도록 작성하세요." />
-      <div className="wizard-stepper card">{wizardSteps.map((item, index) => <button type="button" className={`${step === index ? 'active' : ''} ${step > index ? 'done' : ''}`} onClick={() => setStep(index)} key={item}><span>{step > index ? <Check size={14} /> : index + 1}</span><strong>{item}</strong>{index < wizardSteps.length - 1 && <i />}</button>)}</div>
+      <PageTitle title={isNew ? '채용 요청하기' : '공고 관리'} description="채용 요청 → 승인 → 공고 등록 → 외부 게시 정보 순서로 진행해요. 공고 게시는 외부 채널에서 하고, 여기에는 기록만 남겨요." />
+      <div className="wizard-stepper card">{wizardSteps.map((item, index) => { const locked = index > 0 && !unlocked; return <button type="button" disabled={locked} style={locked ? { opacity: .5 } : undefined} className={`${step === index ? 'active' : ''} ${step > index ? 'done' : ''}`} onClick={() => setStep(index)} key={item}><span>{step > index ? <Check size={14} /> : index + 1}</span><strong>{item}</strong>{index < wizardSteps.length - 1 && <i />}</button> })}</div>
       <section className="wizard-content card">
         {step === 0 && <div className="wizard-form">
-          <div className="wizard-section-title"><strong>기본 정보</strong><span>지원자가 공고 목록에서 가장 먼저 확인하는 정보예요.</span></div>
+          <div className="wizard-section-title"><strong>채용 요청</strong><span>{unlocked ? `승인 완료 · ${f.approvedBy} · 요청 내용은 아직 수정할 수 있어요.` : '필요한 포지션과 이유를 적어 요청하면 승인 담당자가 확인해요.'}</span></div>
           <div className="form-grid">
-            <label className="span-two"><span>공고명 <em>*</em></span><input value={f.title} placeholder="예: 백엔드 엔지니어" onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
+            <label className="span-two"><span>포지션명 <em>*</em></span><input value={f.title} placeholder="예: 프로덕트 디자이너 인턴" onChange={(e) => setF({ ...f, title: e.target.value })} /></label>
             <label><span>직군 <em>*</em></span><Select value={f.group} onChange={(v) => setF({ ...f, group: v })} options={GROUPS} /></label>
-            <label><span>고용 형태 <em>*</em></span><Select value={f.type} onChange={(v) => setF({ ...f, type: v })} options={['정규직', '계약직', '인턴']} /></label>
+            <label><span>고용 형태 <em>*</em></span><Select value={f.type} onChange={(v) => setF({ ...f, type: v, preset: v === '인턴' ? '인턴형' : f.preset === '인턴형' ? '경력형' : f.preset })} options={['정규직', '계약직', '인턴']} /></label>
+            {f.type === '인턴' && <label className="span-two"><span>인턴 기간 <em>*</em></span><input value={f.period} placeholder="예: 2027.01.04 ~ 2027.02.26 (8주)" onChange={(e) => setF({ ...f, period: e.target.value })} /></label>}
+            <label><span>채용 인원 <em>*</em></span><input type="number" min={1} value={f.headcount} onChange={(e) => setF({ ...f, headcount: Math.max(1, +e.target.value || 1) })} /></label>
             <label><span>근무지</span><input value={f.location} onChange={(e) => setF({ ...f, location: e.target.value })} /></label>
             <label><span>담당자</span><Select value={f.owner} onChange={(v) => setF({ ...f, owner: v })} options={['김하린', '박다은', '한민재', '이준호']} /></label>
-            <label><span>팀</span><Select value={f.team} onChange={(v) => setF({ ...f, team: v })} options={['플랫폼팀', '그로스팀', '영업1팀', '피플팀']} /></label>
-            <label><span>마감일</span><div className="input-with-icon"><CalendarDays size={15} /><input type="date" value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></div></label>
+            <label><span>요청 팀</span><Select value={f.team} onChange={(v) => setF({ ...f, team: v })} options={['플랫폼팀', '그로스팀', '영업1팀', '피플팀']} /></label>
+            <label className="span-two"><span>요청 사유 <em>*</em></span><textarea value={f.reason} placeholder="예: 결제 시스템 확장으로 백엔드 인력이 필요해요." onChange={(e) => setF({ ...f, reason: e.target.value })} /></label>
           </div>
+          <div className="job-duty-section" style={{ marginTop: 18 }}><div><strong>평가 기준 프리셋</strong><span>{preset.desc} 공고를 등록하면 비교 매트릭스의 기준이 돼요.</span></div>
+            <div style={{ display: 'flex', gap: 8, margin: '10px 0' }}>{(Object.keys(PRESETS) as Preset[]).map((p) => <button type="button" key={p} className={`add-stage ${f.preset === p ? 'selected' : ''}`} style={f.preset === p ? { borderColor: 'var(--primary)', color: 'var(--primary)', fontWeight: 700 } : undefined} onClick={() => setF({ ...f, preset: p })}>{p}</button>)}</div>
+            <div style={{ display: 'grid', gap: 8 }}>{preset.weights.map(([l, w]) => <div key={l} style={{ display: 'grid', gridTemplateColumns: '120px 1fr 40px', alignItems: 'center', gap: 10, fontSize: 12 }}><span>{l}</span><div style={{ height: 8, background: 'var(--primary-soft)', borderRadius: 4 }}><div style={{ width: `${w}%`, height: '100%', background: 'var(--primary)', borderRadius: 4 }} /></div><strong>{w}%</strong></div>)}</div></div>
+          {!unlocked && <div className="comparison-notice" style={{ marginTop: 16 }}><CircleAlert size={15} /><span><strong>승인 후 이어서 진행해요</strong>요청을 제출하면 ‘승인 대기’가 되고, 승인 권한이 있는 담당자가 승인하면 공고 등록 단계가 열려요.</span></div>}
         </div>}
         {step === 1 && <div className="wizard-form">
-          <div className="wizard-section-title split"><div><strong>직무 내용</strong><span>팀과 직무 정보를 바탕으로 초안을 만들고 직접 확정하세요.</span></div><Button variant="primary" onClick={() => { const a = aiJd(f.title || '직무', f.team); setF({ ...f, intro: a.intro, duties: a.duties, skills: a.skills }); setAiDraft(true); toast('AI 초안을 채웠어요. 직접 확인하고 수정해 주세요.') }}><Sparkles size={14} /> AI 초안 만들기</Button></div>
-          <div className="jd-editor">
-            <div className="format-toolbar"><button type="button"><Bold size={16} /></button><button type="button"><Italic size={16} /></button><button type="button"><Underline size={16} /></button><i /><button type="button"><List size={16} /></button><button type="button"><Link2 size={16} /></button></div>
-            <div className="jd-content" key={f.intro} contentEditable suppressContentEditableWarning ref={introRef} onBlur={(e) => setF({ ...f, intro: e.currentTarget.innerText.replace(/^AI 제안\s*/, '').replace(/^팀 소개\s*/, '').trim() })}>
-              {aiDraft && <Badge tone="ai"><Sparkles size={11} /> AI 제안</Badge>}
-              <strong>팀 소개</strong><p>{f.intro || `${f.team}에 대한 소개를 입력하세요.`}</p>
-              <strong>이런 동료를 찾고 있어요</strong><p>복잡한 문제를 구조화하고 팀과 투명하게 소통하며 제품의 품질을 함께 높일 분을 기다립니다.</p>
-            </div>
-          </div>
-          <div className="job-duty-section"><div><strong>입사 후 맡게 될 업무 <em>*</em></strong><span>3~5개를 입력해 주세요.</span></div>
-            {f.duties.map((item, index) => <div className="duty-row" key={item + index}><GripVertical size={15} /><span>{item}</span><button type="button" aria-label="삭제" onClick={() => setF({ ...f, duties: f.duties.filter((_, i) => i !== index) })}><X size={14} /></button><Badge>{index + 1}</Badge></div>)}
-            <div className="duty-row" style={{ background: 'white' }}><input style={{ flex: 1, border: 0, outline: 0, font: 'inherit' }} placeholder="업무를 입력하고 Enter" value={dutyText} onChange={(e) => setDutyText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && dutyText.trim()) { setF({ ...f, duties: [...f.duties, dutyText.trim()] }); setDutyText('') } }} /></div>
-            <button type="button" className="add-duty" onClick={() => { if (dutyText.trim()) { setF({ ...f, duties: [...f.duties, dutyText.trim()] }); setDutyText('') } }}><Plus size={14} /> 업무 추가</button>
-            <div className="comparison-notice"><Link2 size={15} /><span><strong>입사 후 연결</strong>이 내용은 입사 후 첫 업무와 비교하는 기준이 됩니다.</span></div></div>
-          <div className="capability-select"><div><strong>평가할 역량</strong><span>서류 요약과 면접 평가 항목의 기준이 됩니다.</span></div><div>{allSkills.map((k) => <button type="button" className={f.skills.includes(k) ? 'selected' : ''} onClick={() => toggleSkill(k)} key={k}>{f.skills.includes(k) && <Check size={13} />}{k}</button>)}</div></div>
+          <div className="wizard-section-title split"><div><strong>공고 등록</strong><span>공고 이미지나 PDF를 올리면 직무 내용을 뽑아 줘요. 직접 확인하고 확정해 주세요.</span></div>
+            <div style={{ display: 'flex', gap: 8 }}><input ref={fileRef} type="file" accept="image/*,.pdf" hidden onChange={(e) => { const file = e.target.files?.[0]; if (file) startExtract(file.name); e.target.value = '' }} /><Button variant="secondary" onClick={() => fileRef.current?.click()}><Paperclip size={14} /> 파일 올리기</Button><Button variant="primary" onClick={() => startExtract(`${f.title || '공고'}_공고.png`)}><Sparkles size={14} /> 샘플 공고로 채우기</Button></div></div>
+          {!f.posting ? <div style={{ border: '1.5px dashed var(--border)', borderRadius: 12, padding: '56px 20px', textAlign: 'center', color: 'var(--text-muted)' }}><Paperclip size={22} /><div style={{ marginTop: 8, fontWeight: 700, color: 'var(--text)' }}>공고 이미지 또는 PDF를 올려 주세요</div><div style={{ marginTop: 4, fontSize: 12 }}>이미 외부에 올린 공고 파일을 그대로 쓰면 돼요.</div></div> : <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,.8fr) minmax(0,1.2fr)', gap: 18 }}>
+            <div className="card" style={{ padding: 14 }}><div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}><FileText size={15} /><strong style={{ fontSize: 13, flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{f.posting}</strong><button type="button" className="x-chip" onClick={() => fileRef.current?.click()}>교체</button></div>
+              <div style={{ background: 'var(--primary-soft)', borderRadius: 10, padding: 18, minHeight: 280, display: 'grid', alignContent: 'start', gap: 8 }}><Badge>{f.group.toUpperCase()}</Badge><strong style={{ fontSize: 16 }}>{f.title || '포지션명'}</strong><span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{f.team} · {f.type}{f.period ? ` · ${f.period}` : ''} · {f.location}</span><div style={{ height: 6, borderRadius: 3, background: 'white', opacity: .8 }} /><div style={{ height: 6, width: '82%', borderRadius: 3, background: 'white', opacity: .8 }} /><div style={{ height: 6, width: '64%', borderRadius: 3, background: 'white', opacity: .8 }} /><div style={{ marginTop: 6, fontSize: 11, color: 'var(--text-muted)' }}>외부 채널에 올린 공고 이미지(시연용 미리보기)</div></div></div>
+            <div>{extracting ? <div className="card" style={{ padding: 40, textAlign: 'center' }}><Sparkles size={20} /><div style={{ marginTop: 8, fontWeight: 700 }}>공고에서 직무 내용을 읽는 중이에요…</div><div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>직무 소개 · 주요 업무 · 필요 역량을 찾고 있어요.</div></div> : <>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}><Badge tone="ai"><Sparkles size={11} /> AI 추출</Badge><span style={{ fontSize: 12, color: 'var(--text-muted)' }}>잘못 읽은 부분은 직접 고쳐 주세요.</span></div>
+              <label className="span-two" style={{ display: 'grid', gap: 6, marginBottom: 12 }}><strong style={{ fontSize: 13 }}>팀·직무 소개</strong><textarea value={f.intro} onChange={(e) => setF({ ...f, intro: e.target.value, postingConfirmed: false })} /></label>
+              <div className="job-duty-section"><div><strong>입사 후 맡게 될 업무 <em>*</em></strong><span>이 내용은 입사 후 첫 업무와 비교하는 기준이 돼요.</span></div>
+                {f.duties.map((item, index) => <div className="duty-row" key={item + index}><GripVertical size={15} /><span>{item}</span><button type="button" aria-label="삭제" onClick={() => setF({ ...f, duties: f.duties.filter((_, i) => i !== index), postingConfirmed: false })}><X size={14} /></button><Badge>{index + 1}</Badge></div>)}
+                <div className="duty-row" style={{ background: 'white' }}><input style={{ flex: 1, border: 0, outline: 0, font: 'inherit' }} placeholder="업무를 입력하고 Enter" value={dutyText} onChange={(e) => setDutyText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && dutyText.trim()) { setF({ ...f, duties: [...f.duties, dutyText.trim()], postingConfirmed: false }); setDutyText('') } }} /></div></div>
+              <div className="capability-select"><div><strong>평가할 역량 <em>*</em></strong><span>서류 분석과 면접 평가의 기준이 돼요.</span></div><div>{allSkills.map((k) => <button type="button" className={f.skills.includes(k) ? 'selected' : ''} onClick={() => { toggleSkill(k); setF((x) => ({ ...x, postingConfirmed: false })) }} key={k}>{f.skills.includes(k) && <Check size={13} />}{k}</button>)}</div></div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 14, fontSize: 13 }}><Checkbox checked={f.postingConfirmed} onChange={(v) => setF({ ...f, postingConfirmed: v })} /> 추출한 내용을 확인했고, 이 내용을 평가 기준으로 확정해요.</label></>}</div>
+          </div>}
         </div>}
         {step === 2 && <div className="wizard-form">
           <div className="wizard-section-title"><strong>전형 설정</strong><span>카드를 끌어 순서를 바꾸고 단계별 평가 방식을 정하세요.</span></div>
@@ -74,65 +101,88 @@ export function JobWizard({ job, onClose }: { job?: Job; onClose: () => void }) 
           <div className="x-pill-btns" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{STAGES.filter((x) => !f.stages.includes(x)).map((x) => <button type="button" className="add-stage" key={x} onClick={() => setF({ ...f, stages: [...f.stages, x] })}><Plus size={15} /> {x}</button>)}</div>
         </div>}
         {step === 3 && <div className="wizard-form publish-step">
-          <div className="wizard-section-title"><strong>게시 설정</strong><span>공개 범위와 외부 공유 링크를 확인하세요.</span></div>
+          <div className="wizard-section-title"><strong>외부 게시 정보</strong><span>flow는 공고를 대신 게시하지 않아요. 외부 채널에 게시한 뒤 그 정보를 기록하면 지원서를 연동으로 받아요.</span></div>
           <div className="publish-grid">
             <div className="publish-settings">
-              <div className="publish-toggle"><div className="publish-icon"><Monitor size={18} /></div><span><strong>채용 사이트 공개</strong><small>{s.site.url}에 공고를 표시합니다.</small></span><button type="button" className={`toggle ${f.public ? 'on' : ''}`} onClick={() => setF({ ...f, public: !f.public })}><span /></button></div>
-              <div className="share-link"><label>외부 채용 플랫폼용 공고 링크</label><div><Link2 size={15} /><span>{s.site.url}/jobs/{slug}</span><Button variant="secondary" onClick={() => { navigator.clipboard?.writeText(`https://${s.site.url}/jobs/${slug}`); setCopied(true) }}>{copied ? <><Check size={14} /> 복사됨</> : <><Copy size={14} /> 링크 복사</>}</Button></div></div>
-              <div className="publish-checklist"><strong>게시 전 확인</strong>{[[checks[0], '기본 정보 입력 완료'], [checks[1], `입사 후 맡게 될 업무 ${f.duties.length}개`], [checks[2], `평가할 역량 ${f.skills.length}개`], [checks[3], `전형 단계 ${f.stages.length}개 설정`]].map(([ok, label]) => <span key={label as string} style={{ color: ok ? undefined : 'var(--danger)' }}><CheckCircle2 size={15} />{label as string}</span>)}</div>
+              <div className="share-link"><label>게시한 채널</label><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{CHANNELS.map((c) => <button type="button" key={c} className="add-stage" style={f.channels.includes(c) ? { borderColor: 'var(--primary)', color: 'var(--primary)', fontWeight: 700 } : undefined} onClick={() => setF({ ...f, channels: f.channels.includes(c) ? f.channels.filter((x) => x !== c) : [...f.channels, c] })}>{f.channels.includes(c) && <Check size={13} />} {c}</button>)}</div></div>
+              <div className="share-link"><label>공고 링크</label><div><Link2 size={15} /><input style={{ flex: 1, border: 0, outline: 0, font: 'inherit', background: 'transparent' }} placeholder="https://" value={f.link} onChange={(e) => setF({ ...f, link: e.target.value })} /></div></div>
+              <div className="form-grid"><label><span>접수 시작일</span><div className="input-with-icon"><CalendarDays size={15} /><input type="date" value={f.startAt} onChange={(e) => setF({ ...f, startAt: e.target.value })} /></div></label><label><span>접수 마감일</span><div className="input-with-icon"><CalendarDays size={15} /><input type="date" value={f.deadline} onChange={(e) => setF({ ...f, deadline: e.target.value })} /></div></label></div>
+              <div className="comparison-notice"><CircleAlert size={15} /><span><strong>마감은 자동으로 처리돼요</strong>마감일이 지나면 ‘접수 마감’이 되고, 이후 들어온 지원서는 ‘마감 후 접수’로 표시돼요.</span></div>
             </div>
-            <div className="job-preview"><div className="browser-bar"><span /><span /><span /><div>{s.site.url}</div></div><div className="job-preview-body"><Badge>{f.group.toUpperCase()}</Badge><strong>{f.title || '공고명'}</strong><span>{f.team} · {f.type} · {f.location}</span><p>{f.intro}</p><div><strong>입사 후 맡게 될 업무</strong><ul>{f.duties.slice(0, 3).map((d) => <li key={d}>{d}</li>)}</ul></div><button type="button">지원하기</button></div></div>
+            <div className="publish-settings"><div className="publish-checklist"><strong>접수 시작 전 확인</strong>{[[publishChecks[0], '공고 등록 · 추출 내용 확정'], [publishChecks[1], `게시 채널 ${f.channels.length}개`], [publishChecks[2], '공고 링크 입력'], [publishChecks[3], '접수 기간 설정']].map(([ok, label]) => <span key={label as string} style={{ color: ok ? undefined : 'var(--danger)' }}><CheckCircle2 size={15} />{label as string}</span>)}</div>
+              <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13, marginTop: 12 }}><Checkbox checked={seen} onChange={setSeen} /> 외부 채널에 공고가 게시된 것을 직접 확인했어요.</label>
+              <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 10 }}>공고 파일 · {f.posting || '없음'}</div></div>
           </div>
         </div>}
-        <div className="wizard-actions"><Button variant="ghost" onClick={() => save(false)} disabled={!f.title.trim()}>임시 저장 후 나가기</Button><div>{step > 0 && <Button variant="secondary" onClick={() => setStep(step - 1)}>이전</Button>}{step < 3 ? <Button variant="primary" disabled={!canNext} onClick={() => setStep(step + 1)}>다음 단계 <ArrowRight size={14} /></Button> : <Button variant="primary" disabled={!checks.every(Boolean)} onClick={() => save(f.public)}>{f.public ? '공고 게시하기' : '비공개로 저장'}</Button>}</div></div>
+        <div className="wizard-actions"><Button variant="ghost" onClick={saveDraft} disabled={!f.title.trim() || isNew}>임시 저장 후 나가기</Button><div>{step > 0 && <Button variant="secondary" onClick={() => setStep(step - 1)}>이전</Button>}
+          {step === 0 && isNew ? <Button variant="primary" disabled={!reqOk} onClick={submitRequest}>요청 제출</Button>
+            : step < 3 ? <Button variant="primary" disabled={(step === 0 && (!reqOk || !unlocked)) || (step === 1 && !postOk) || (step === 0 && !unlocked)} onClick={() => { if (step === 0 && unlocked) write(f, ''); setStep(step + 1) }}>다음 단계 <ArrowRight size={14} /></Button>
+              : <Button variant="primary" disabled={f.status === '접수 중' ? !publishChecks.slice(0, 4).every(Boolean) : !publishChecks.every(Boolean)} onClick={finish}>{f.status === '접수 중' ? '변경 저장' : '접수 시작'}</Button>}</div></div>
       </section>
     </main>
   )
 }
 
+const TRACK: JobStatus[] = ['승인 대기', '공고 준비', '접수 중', '접수 마감', '종료']
 const JOB_STAGE_LABELS: [string, string][] = [['접수', '지원 접수'], ['서류평가', '서류 평가'], ['테크 인터뷰', '테크 인터뷰'], ['컬처핏', '컬처핏'], ['처우 협의', '처우 협의'], ['최종 합격', '최종 합격']]
 
 export function JobsPage() {
-  const { s, set, toast, go, route } = useApp()
+  const { s, set, toast, go, route, can, user } = useApp()
   const [tab, setTab] = useState('전체')
-  const [wiz, setWiz] = useState<null | 'new' | Job>(null)
+  const [wiz, setWiz] = useState<null | { job?: Job; step: number }>(null)
   const [del, setDel] = useState<Job | null>(null)
   const [owner, setOwner] = useState('')
   const [group, setGroup] = useState('')
   const [type, setType] = useState('')
   const [menu, setMenu] = useState<string | null>(null)
-  useEffect(() => { if (route.params.new) { setWiz('new'); go('공고') } }, [route.params.new, go])
+  const [reason, setReason] = useState<null | { job: Job; kind: '조기 마감' | '재오픈' | '반려' | '종료' }>(null)
+  const [hist, setHist] = useState<Job | null>(null)
+  useEffect(() => { if (route.params.new) { setWiz({ step: 0 }); go('공고') } }, [route.params.new, go])
   useEffect(() => { const h = () => setMenu(null); document.addEventListener('click', h); return () => document.removeEventListener('click', h) }, [])
-  if (wiz) return <JobWizard job={wiz === 'new' ? undefined : wiz} onClose={() => setWiz(null)} />
-  const rows = s.jobs.filter((j) => (tab === '전체' || (tab === '공개') === j.public) && (!owner || j.owner === owner) && (!group || j.group === group) && (!type || j.type === type))
+  useEffect(() => { if (s.jobs.some((j) => j.status === '접수 중' && j.deadline < TODAY)) set((d) => { d.jobs.forEach((j) => { if (j.status === '접수 중' && j.deadline < TODAY) { j.status = '접수 마감'; syncJob(j); addJobHist(j, '마감일이 지나 접수를 자동으로 마감했어요.', '시스템') } }) }) }, [s.jobs, set])
+  if (wiz) return <JobWizard job={wiz.job} startStep={wiz.step} onClose={() => setWiz(null)} />
+  const rows = s.jobs.filter((j) => (tab === '전체' || (tab === '접수 중' ? j.status === '접수 중' : tab === '준비·승인' ? j.status === '승인 대기' || j.status === '공고 준비' : j.status === '접수 마감' || j.status === '종료')) && (!owner || j.owner === owner) && (!group || j.group === group) && (!type || j.type === type))
   const countsOf = (j: Job) => { const cs = s.cands.filter((c) => c.jobId === j.id && !c.deleted); return [...JOB_STAGE_LABELS.map(([l, st]) => ({ label: l, value: cs.filter((c) => c.status === 'active' && c.stage === st).length })), { label: '탈락', value: cs.filter((c) => c.status !== 'active' && c.result !== '합격').length }] }
+  const mutate = (id: string, fn: (j: Job) => void, text: string) => set((d) => { const j = jobOf(d, id)!; fn(j); syncJob(j); addJobHist(j, text, user); d.feed.unshift({ id: uid('f'), text: `공고 “${j.title}”: ${text}`, at: nowStamp(), to: '공고' }) })
+  const actionOf = (job: Job) => {
+    if (job.status === '승인 대기') return can('채용 요청 승인') ? <><Button variant="primary" onClick={() => { mutate(job.id, (j) => { j.status = '공고 준비'; j.approvedBy = user }, '채용 요청을 승인했어요.'); toast('승인했어요. 이제 공고를 등록할 수 있어요.') }}>승인</Button><Button variant="secondary" onClick={() => setReason({ job, kind: '반려' })}>반려</Button></> : <Badge tone="warning">승인 담당자 확인 중</Badge>
+    if (job.status === '공고 준비') return <Button variant="primary" onClick={() => setWiz({ job, step: 1 })}>공고 등록하기</Button>
+    if (job.status === '접수 중') return can('공고 마감·재오픈') ? <Button variant="secondary" onClick={() => setReason({ job, kind: '조기 마감' })}>조기 마감</Button> : null
+    if (job.status === '접수 마감') return can('공고 마감·재오픈') ? <><Button variant="secondary" onClick={() => setReason({ job, kind: '재오픈' })}>재오픈</Button><Button variant="ghost" onClick={() => setReason({ job, kind: '종료' })}>채용 종료</Button></> : null
+    return can('공고 마감·재오픈') ? <Button variant="secondary" onClick={() => setReason({ job, kind: '재오픈' })}>재오픈</Button> : null
+  }
   return (
     <main className="main-content recruitment-page">
-      <PageTitle title="채용 공고" description="공고별 지원 현황과 전형 흐름을 관리하세요." action={<Button variant="primary" onClick={() => setWiz('new')}><Plus size={16} /> 공고 만들기</Button>} />
+      <PageTitle title="채용 공고" description="채용 요청부터 외부 게시 정보, 접수 마감까지 공고의 진행 상태를 관리하세요." action={<Button variant="primary" onClick={() => setWiz({ step: 0 })}><Plus size={16} /> 채용 요청하기</Button>} />
       <div className="recruit-toolbar">
-        <Segmented values={['전체', '공개', '비공개']} selected={tab} onChange={setTab} />
+        <Segmented values={['전체', '접수 중', '준비·승인', '마감·종료']} selected={tab} onChange={setTab} />
         <div className="toolbar-filters"><FilterMenu label="담당자" value={owner} onChange={setOwner} options={[...new Set(s.jobs.map((j) => j.owner))]} /><FilterMenu label="직군" value={group} onChange={setGroup} options={[...new Set(s.jobs.map((j) => j.group))]} /><FilterMenu label="고용 형태" value={type} onChange={setType} options={['정규직', '계약직', '인턴']} /></div>
-        <div className="job-counts"><span>진행 <strong>{s.jobs.filter((j) => j.open).length}</strong></span><i /><span>종료 <strong>{s.jobs.filter((j) => !j.open).length}</strong></span></div>
+        <div className="job-counts"><span>접수 중 <strong>{s.jobs.filter((j) => j.status === '접수 중').length}</strong></span><i /><span>승인 대기 <strong>{s.jobs.filter((j) => j.status === '승인 대기').length}</strong></span></div>
       </div>
       <div className="job-list">
         {rows.length === 0 && <div className="card"><Empty title="조건에 맞는 공고가 없어요" /></div>}
-        {rows.map((job) => { const st = countsOf(job); return (
-          <article className="job-card card" key={job.id} style={job.open ? undefined : { opacity: .65 }}>
+        {rows.map((job) => { const st = countsOf(job); const idx = TRACK.indexOf(job.status); return (
+          <article className="job-card card" key={job.id} style={job.status === '종료' ? { opacity: .65 } : undefined}>
             <div className="job-card-head">
               <button type="button" aria-label="즐겨찾기" className={`star-button ${job.favorite ? 'selected' : ''}`} onClick={() => set((d) => { jobOf(d, job.id)!.favorite = !job.favorite })}><Star size={18} fill="currentColor" /></button>
-              <div className="job-title-wrap"><div className="job-title">{job.title}{!job.open && <Badge>마감</Badge>}</div><div className="job-meta">{job.team}<span />{job.type}<span />담당 {job.owner}<span />마감 {ymd(job.deadline)}</div></div>
-              <div className="visibility-wrap"><span>{job.public ? '공개' : '비공개'}</span><button type="button" aria-label="공개 전환" className={`toggle ${job.public ? 'on' : ''}`} onClick={() => { set((d) => { jobOf(d, job.id)!.public = !job.public }); toast(job.public ? '비공개로 전환했어요.' : '공고를 공개했어요.') }}><span /></button></div>
+              <div className="job-title-wrap"><div className="job-title">{job.title}<Badge tone={STATUS_TONE[job.status]}>{job.status}</Badge>{job.type === '인턴' && <Badge tone="indigo">인턴</Badge>}</div><div className="job-meta">{job.team}<span />{job.type}{job.period ? ` · ${job.period}` : ''}<span />담당 {job.owner}<span />{job.headcount}명<span />{job.preset} 기준{job.status !== '승인 대기' && job.status !== '공고 준비' && <><span />마감 {ymd(job.deadline)}</>}</div></div>
+              <div className="visibility-wrap" style={{ gap: 8 }}>{actionOf(job)}</div>
               <div className="tf-menu-wrap" onClick={(e) => e.stopPropagation()}><button type="button" className="more-button" aria-label="더보기" onClick={() => setMenu(menu === job.id ? null : job.id)}><MoreHorizontal size={19} /></button>
-                {menu === job.id && <div className="tf-menu">{[['수정', () => setWiz(job)], ['복제', () => { set((d) => { d.jobs.unshift({ ...structuredClone(job), id: uid('j'), title: job.title + ' (복사)', public: false, favorite: false }) }); toast('공고를 복제했어요.') }], [job.open ? '마감' : '다시 열기', () => { set((d) => { const x = jobOf(d, job.id)!; x.open = !x.open; if (!x.open) x.public = false }); toast(job.open ? '공고를 마감했어요.' : '공고를 다시 열었어요.') }], ['삭제', () => setDel(job)]].map(([l, fn]) => <button type="button" key={l as string} className={l === '삭제' ? 'danger' : ''} onClick={() => { setMenu(null); (fn as () => void)() }}>{l as string}</button>)}</div>}</div>
+                {menu === job.id && <div className="tf-menu">{[['공고 관리', () => setWiz({ job, step: 0 })], ['변경 이력', () => setHist(job)], ['복제', () => { set((d) => { const x = structuredClone(job); x.id = uid('j'); x.title = job.title + ' (복사)'; x.status = '승인 대기'; x.favorite = false; x.approvedBy = ''; x.postingConfirmed = false; x.channels = []; x.link = ''; x.history = [{ at: nowStamp(), text: '기존 공고를 복제해 채용 요청을 만들었어요.', by: user }]; syncJob(x); d.jobs.unshift(x) }); toast('복제해 채용 요청으로 만들었어요.') }], ['삭제', () => setDel(job)]].map(([l, fn]) => <button type="button" key={l as string} className={l === '삭제' ? 'danger' : ''} onClick={() => { setMenu(null); (fn as () => void)() }}>{l as string}</button>)}</div>}</div>
             </div>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '0 20px 10px', fontSize: 11, color: 'var(--text-muted)', flexWrap: 'wrap' }}>{TRACK.map((t, i) => <span key={t} style={{ display: 'flex', alignItems: 'center', gap: 6 }}><span style={{ padding: '2px 8px', borderRadius: 10, background: i === idx ? 'var(--primary)' : i < idx ? 'var(--primary-soft)' : 'var(--surface-2, #f3f5f9)', color: i === idx ? 'white' : i < idx ? 'var(--primary)' : 'var(--text-muted)', fontWeight: i === idx ? 700 : 500 }}>{t}</span>{i < TRACK.length - 1 && <ChevronRight size={12} />}</span>)}{job.channels.length > 0 && <span style={{ marginLeft: 8 }}>외부 게시 · {job.channels.join(', ')}</span>}{job.link && <a href={job.link} onClick={(e) => { e.preventDefault(); toast('외부 공고 링크예요. (시연용 주소)') }} style={{ color: 'var(--primary)' }}>링크 보기</a>}</div>
             <div className="stage-flow">{st.map((stage, index) => <div className="stage-stat" key={stage.label}><span>{stage.label}</span><strong>{stage.value}</strong>{index < st.length - 1 && <ChevronRight size={15} />}</div>)}</div>
-            <div className="job-card-foot"><span>지원자 총 <strong>{st.reduce((a, x) => a + x.value, 0)}명</strong></span><button type="button" onClick={() => go('지원자', { job: job.id })}>지원자 보기 <ChevronRight size={14} /></button></div>
+            <div className="job-card-foot"><span>지원자 총 <strong>{st.reduce((a, x) => a + x.value, 0)}명</strong>{s.inbox.filter((i) => i.jobId === job.id).length > 0 && <> · 가져오기 대기 <strong>{s.inbox.filter((i) => i.jobId === job.id).length}건</strong></>}</span><button type="button" onClick={() => go('지원자', { job: job.id })}>지원자 보기 <ChevronRight size={14} /></button></div>
           </article>) })}
       </div>
       {del && <Confirm tone="danger" title="공고를 삭제할까요?" text="삭제해도 지원자 기록은 유지돼요." confirmLabel="삭제" onClose={() => setDel(null)} onConfirm={() => { set((d) => { d.jobs = d.jobs.filter((j) => j.id !== del.id) }); toast('공고를 삭제했어요.') }} />}
+      {reason && <ReasonModal danger={reason.kind !== '재오픈'} title={reason.kind === '조기 마감' ? '접수를 조기 마감할까요?' : reason.kind === '재오픈' ? '접수를 다시 열까요?' : reason.kind === '반려' ? '채용 요청을 반려할까요?' : '채용을 종료할까요?'} subtitle={`${reason.job.title}${reason.kind === '재오픈' ? ' · 외부 채널의 접수 기간도 함께 늘려야 해요' : ''}`} label={reason.kind === '반려' ? '반려 사유' : '사유'} confirmLabel={reason.kind} onClose={() => setReason(null)}
+        onConfirm={(r) => { const k = reason.kind; mutate(reason.job.id, (j) => { if (k === '조기 마감') j.status = '접수 마감'; else if (k === '재오픈') j.status = '접수 중'; else if (k === '반려') j.status = '종료'; else j.status = '종료' }, `${k === '반려' ? '채용 요청을 반려했어요' : k === '종료' ? '채용을 종료했어요' : k === '재오픈' ? '접수를 다시 열었어요' : '접수를 조기 마감했어요'}. 사유: ${r}`); toast(`${k} 처리했어요.`) }} />}
+      {hist && <Modal title="변경 이력" subtitle={hist.title} onClose={() => setHist(null)} actions={<Button variant="primary" onClick={() => setHist(null)}>닫기</Button>}>{hist.history.length === 0 ? <Empty title="이력이 없어요" /> : hist.history.map((h, i) => <div key={i} style={{ padding: '8px 0', borderBottom: '1px solid var(--border)', fontSize: 13 }}><div style={{ color: 'var(--text-muted)', fontSize: 11 }}>{h.at} · {h.by}</div><div>{h.text}</div></div>)}</Modal>}
     </main>
   )
 }
+
 
 /* ───────── 평가 템플릿 ───────── */
 export function TemplatesPage() {
@@ -202,50 +252,6 @@ export function MailPage() {
       {view === '발송 내역' && <section className="mail-editor card" style={{ padding: 20 }}>{sent.length === 0 ? <Empty title="아직 발송된 메일이 없어요" /> : sent.map((f) => <div key={f.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid var(--border)' }}><span>{f.text}</span><span style={{ color: 'var(--text-muted)' }}>{f.at}</span></div>)}</section>}
       {preview && <Modal title="미리보기" subtitle={`${cand?.name} · ${cand?.email}`} onClose={() => setPreview(false)} actions={<Button variant="primary" onClick={() => setPreview(false)}>닫기</Button>}><div style={{ fontWeight: 700 }}>{fill(subject)}</div><div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.7 }}>{fill(body)}</div></Modal>}
       <span hidden>{go.length}</span>
-    </main>
-  )
-}
-
-/* ───────── 채용 사이트 ───────── */
-export function SitePage() {
-  const { s, set, toast } = useApp()
-  const site = s.site
-  const [device, setDevice] = useState('데스크톱')
-  const [intro, setIntro] = useState(site.intro)
-  const [url, setUrl] = useState(site.url)
-  const [apply, setApply] = useState<Job | null>(null)
-  const [form, setForm] = useState({ name: '', email: '', why: '' })
-  const copies = site.copies
-  const open = s.jobs.filter((j) => j.open && j.public)
-  const saveIntro = () => { if (intro !== site.intro) { set((d) => { d.site.intro = intro }); toast('회사 소개를 저장했어요.') } }
-  return (
-    <main className="main-content recruitment-page careers-page">
-      <PageTitle title="채용 사이트" description="우리 팀의 매력과 열린 포지션을 지원자에게 보여주세요." action={<Button variant="primary" onClick={() => { navigator.clipboard?.writeText(`https://${site.url}`); toast(`https://${site.url} 주소를 복사했어요. (데모 사이트는 아래 미리보기예요)`) }}><ExternalLink size={15} /> 사이트 열기</Button>} />
-      <div className="site-toolbar card"><div className="url-field"><Globe2 size={16} /><span>https://</span><input value={url} onChange={(e) => setUrl(e.target.value)} onBlur={() => { if (url.trim() && url !== site.url) { set((d) => { d.site.url = url.trim() }); toast('주소를 변경했어요.') } }} /></div><div className="visibility-wrap"><span>{site.published ? '사이트 공개' : '비공개'}</span><button type="button" aria-label="사이트 공개" className={`toggle ${site.published ? 'on' : ''}`} onClick={() => { set((d) => { d.site.published = !d.site.published }); toast(site.published ? '사이트를 비공개로 전환했어요.' : '사이트를 공개했어요.') }}><span /></button></div><Segmented values={['데스크톱', '모바일']} selected={device} onChange={setDevice} /></div>
-      <div className="site-builder">
-        <aside className="site-settings card">
-          <div className="settings-title"><strong>첫 화면 문구</strong><span>회사의 방향과 팀 문화를 알려주세요.</span></div>
-          <label><span>회사 소개</span><textarea value={intro} onChange={(e) => setIntro(e.target.value)} onBlur={saveIntro} /></label>
-          <div className="ai-copy-head"><Badge tone="ai"><Sparkles size={12} /> AI 문구 제안</Badge><button type="button" onClick={() => { const c = aiCopies(intro); set((d) => { d.site.copies = c.slice(0, 3); d.site.copyIdx = 0 }); toast('새 문구를 제안했어요.') }}>다시 제안</button></div>
-          <div className="copy-options">{copies.map((copy, index) => <button type="button" key={copy} className={site.copyIdx === index ? 'selected' : ''} onClick={() => set((d) => { d.site.copyIdx = index })}><span className="radio-dot" /><strong>{copy}</strong><small>회사 소개를 바탕으로 제안됨</small></button>)}</div>
-          <div className="ai-principle"><CircleAlert size={14} /> AI 제안은 담당자가 선택하고 수정한 뒤에만 사이트에 반영돼요.</div>
-        </aside>
-        <section className={`site-preview card ${device === '모바일' ? 'mobile-preview' : ''}`}>
-          <div className="browser-bar"><span /><span /><span /><div>{site.url}</div></div>
-          {!site.published ? <div style={{ padding: 60, textAlign: 'center', color: 'var(--text-muted)' }}>사이트가 비공개 상태예요. 상단 토글로 공개해 주세요.</div> : <>
-            <div className="career-hero"><div className="career-nav"><strong>OUR TEAM</strong><span>팀 소개　문화　채용 공고</span><button type="button" onClick={() => document.getElementById('open-jobs')?.scrollIntoView({ behavior: 'smooth' })}>열린 포지션</button></div><div className="career-hero-copy"><Badge>WE’RE HIRING</Badge><strong>{copies[site.copyIdx]}</strong><p>{site.intro}</p><button type="button" onClick={() => document.getElementById('open-jobs')?.scrollIntoView({ behavior: 'smooth' })}>열린 포지션 보기 <ChevronRight size={15} /></button></div><div className="hero-art"><span /><span /><span /></div></div>
-            <div id="open-jobs" style={{ padding: '22px 26px', background: 'white' }}><div style={{ fontWeight: 700, marginBottom: 12 }}>열린 포지션 {open.length}</div><div style={{ display: 'grid', gap: 8 }}>{open.map((j) => <div key={j.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', border: '1px solid var(--border)', borderRadius: 8, padding: '10px 14px' }}><span><strong>{j.title}</strong><br /><small style={{ color: 'var(--text-muted)' }}>{j.team} · {j.type} · {j.location}</small></span><Button variant="primary" onClick={() => { setApply(j); setForm({ name: '', email: '', why: '' }) }}>지원하기</Button></div>)}</div></div></>}
-        </section>
-      </div>
-      {apply && <Modal title={`${apply.title} 지원`} subtitle="지원서는 지원자 목록의 ‘지원 접수’로 들어가요" onClose={() => setApply(null)}
-        actions={<><Button variant="secondary" onClick={() => setApply(null)}>취소</Button><Button variant="primary" disabled={!form.name || !/\S+@\S+/.test(form.email)} onClick={() => {
-          set((d) => { const id = uid('c-'); d.cands.unshift({ id, name: form.name, jobId: apply.id, stage: '지원 접수', status: 'active', email: form.email, evaluators: [], evals: [], seedScore: null, evalDone: 0, memo: 0, appliedAt: TODAY, evidence: [], guided: apply.duties[0], activity: [{ at: nowStamp(), type: '지원', text: `${apply.title} 공고에 지원했어요.` }], resumeFile: `${form.name}_이력서.pdf`, answers: [{ q: '지원 동기가 무엇인가요?', a: form.why || '(미작성)' }], portfolio: 'https://example.com', poolTags: [], recontact: '', poolNote: '' }); d.feed.unshift({ id: uid('f'), text: `${form.name}님이 ${apply.title} 공고에 지원했어요.`, at: nowStamp(), to: '지원자' }) })
-          toast('지원서를 제출했어요. 지원자 목록에서 확인해 보세요.'); setApply(null)
-        }}>제출</Button></>}>
-        <Field label="이름" required><input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
-        <Field label="이메일" required><input value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@email.com" /></Field>
-        <Field label="지원 동기"><textarea value={form.why} onChange={(e) => setForm({ ...form, why: e.target.value })} /></Field>
-      </Modal>}
     </main>
   )
 }

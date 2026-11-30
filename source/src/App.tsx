@@ -7,7 +7,8 @@ import { Chip, Notice } from './kit'
 import { ROLES, ROLE_USER, TODAY, TASK_KEYS, addRec, candOf, diffDays, dow, jobOf, joinerPhase, memberOf, nowStamp, taskRows, uid, useApp, weekStart, addDays, type Role, type TaskKey } from './store'
 import { moveCand, nextStage } from './actions'
 import { CandidateDetail, CandidatesList, EvaluatorModal, InterviewModal, InterviewSchedule, MoveModal } from './Candidates'
-import { JobsPage, MailPage, SitePage, TemplatesPage } from './Recruit'
+import { JobsPage, MailPage, TemplatesPage } from './Recruit'
+import IntegrationPage from './Integration'
 import AnalyticsPage from './Analytics'
 import OnboardPage from './Onboard'
 import WorkPage from './Work'
@@ -15,7 +16,7 @@ import PeoplePage from './People'
 
 const navigation: { label: string; icon: LucideIcon; children?: string[] }[] = [
   { label: '홈', icon: Home },
-  { label: '채용', icon: BriefcaseBusiness, children: ['공고', '지원자', '면접 일정', '평가 템플릿', '메일', '채용 사이트'] },
+  { label: '채용', icon: BriefcaseBusiness, children: ['공고', '지원자', '면접 일정', '평가 템플릿', '메일', '채용 연동'] },
   { label: '채용 분석', icon: Gauge },
   { label: '온보딩', icon: UserCheck, children: ['입사자', '입사 전 준비', '첫 업무 추천', '채용 약속 대조', '입사자 모바일'] },
   { label: '업무 관리', icon: ClipboardCheck, children: ['목표', '업무 배정', '원온원', '미팅', '오늘의 할 일'] },
@@ -145,7 +146,7 @@ function HomeDashboard() {
   ].sort((a, b) => a.time.localeCompare(b.time))
   const myTodos = s.todos.filter((t) => t.status === '저장됨')
   const metrics = [
-    { label: '진행 중 공고', value: s.jobs.filter((j) => j.open).length, unit: '개', note: `게시 ${s.jobs.filter((j) => j.open && j.public).length}개`, icon: BriefcaseBusiness, tone: 'indigo', to: '공고' },
+    { label: '진행 중 공고', value: s.jobs.filter((j) => j.status === '접수 중').length, unit: '개', note: `승인 대기 ${s.jobs.filter((j) => j.status === '승인 대기').length}건`, icon: BriefcaseBusiness, tone: 'indigo', to: '공고' },
     { label: '이번 주 면접', value: weekIv, unit: '건', note: `오늘 ${todayIv}건`, icon: CalendarDays, tone: 'teal', to: '면접 일정' },
     { label: '온보딩 중', value: onboarding, unit: '명', note: `입사 예정 ${s.joiners.filter((j) => j.start > TODAY).length}명`, icon: UserCheck, tone: 'blue', to: '입사자' },
     { label: '확인 필요 첫 업무', value: pending.length, unit: '건', note: '제안 대기', icon: CircleAlert, tone: 'amber', to: '첫 업무 추천' },
@@ -285,7 +286,7 @@ export default function App() {
   else if (page === '면접 일정') content = <InterviewSchedule />
   else if (page === '평가 템플릿') content = <TemplatesPage />
   else if (page === '메일') content = <MailPage />
-  else if (page === '채용 사이트') content = <SitePage />
+  else if (page === '채용 연동') content = <IntegrationPage />
   else if (page === '채용 분석') content = <AnalyticsPage />
   else if (parent === '온보딩') content = <OnboardPage page={page === '온보딩' ? '입사자' : page} />
   else if (parent === '업무 관리') content = <WorkPage page={page === '업무 관리' ? '목표' : page} />
